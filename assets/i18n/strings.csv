@@ -35,6 +35,9 @@ home_item_badge_drive,磁碟機,磁盘驱动器,Disk Drive,ドライブ
 home_lib_not_loaded,FluidSynth 核心動態庫未載入，無法播放音樂,FluidSynth 核心动态库未加载，无法播放音乐,FluidSynth library is not loaded. Cannot play MIDI.,FluidSynth ライブラリが読み込まれていません。再生できません。
 home_btn_goto_settings,前往設定,前往设置,Settings,設定へ
 home_prompt_lib_not_loaded,未檢測到 FluidSynth 核心動態庫，無法合成與播放 MIDI 音樂。請至「設定與動態庫」設定動態庫路徑。,未检测到 FluidSynth 核心动态库，无法合成与播放 MIDI 音乐。请至“设置与动态库”设置动态库路径。,FluidSynth dynamic library is not loaded. Please configure the library path in Settings.,FluidSynth 動態ライブラリが読み込まれていません。設定でパスを指定してください。
+home_filter_hint,篩選檔案名稱...,筛选文件名...,Filter files...,ファイルを絞り込み...
+home_filter_clear,清除篩選,清除筛选,Clear filter,絞り込みをクリア
+home_filter_no_matches,沒有符合篩選條件的檔案,没有符合筛选条件的文件,No files match your filter,条件に一致するファイルがありません
 
 player_title_now_playing,正在播放,正在播放,Now Playing,再生中
 player_no_track,尚未選擇 MIDI 檔案,尚未选择 MIDI 文件,No MIDI track selected,曲が選択されていません

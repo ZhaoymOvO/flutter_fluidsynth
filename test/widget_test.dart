@@ -1478,6 +1478,427 @@ player_loop_single,循環：單曲,循环：单曲,Repeat: One,リピート: 1�
       },
     );
   });
+
+  group('FileBrowserView Filter Tests', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    I18nService createTestI18n() {
+      final i18n = I18nService();
+      i18n.parseCsvContent('''control_name,zh_TW,zh_CN,en,ja
+home_btn_home,家目錄,家目录,Home Directory,ホームディレクトリ
+home_btn_volumes,儲存裝置,存储设备,Storage,ストレージ
+home_btn_parent_dir,上一層目錄,上一层目录,Parent Directory,上のフォルダへ
+home_this_pc,本機,此电脑,This PC,PC
+home_tab_settings,設定,设置,Settings,設定
+home_lib_not_loaded,未載入,未加载,Not loaded,未読み込み
+home_btn_goto_settings,前往設定,前往设置,Settings,設定へ
+home_permission_denied,權限不足,权限不足,Permission denied,権限がありません
+home_btn_request_permission,申請權限,申请权限,Request Permission,権限をリクエスト
+home_filter_hint,篩選檔案名稱...,筛选文件名...,Filter files...,ファイルを絞り込み...
+home_filter_clear,清除篩選,清除筛选,Clear filter,絞り込みをクリア
+home_filter_no_matches,沒有符合篩選條件的檔案,没有符合筛选条件的文件,No files match your filter,条件に一致するファイルがありません
+home_no_files_found,沒有檔案,没有文件,No files found,ファイルが見つかりません
+home_item_badge_directory,資料夾,文件夹,Folder,フォルダ
+home_item_badge_drive,磁碟機,磁盘驱动器,Disk Drive,ドライブ
+home_item_badge_midi,MIDI 音樂,MIDI 音乐,MIDI File,MIDIファイル
+home_item_badge_soundfont,音色庫,音色库,SoundFont,サウンドフォント
+home_btn_add_next,加入下一首,添加到下一首,Play Next,次に再生
+sf_status_active,使用中,使用中,Active,使用中
+sf_btn_set_active,設為使用中,设为使用中,Set Active,有効化
+common_loading,載入中...,加载中...,Loading...,読み込み中...
+player_no_track,尚未選擇,尚未选择,No track,未選択
+player_no_soundfont,未加載,未加载,No SoundFont,未読み込み
+player_btn_play,播放,播放,Play,再生
+player_btn_pause,暫停,暂停,Pause,一時停止
+player_btn_prev,上一首,上一首,Previous,前の曲
+player_btn_next,下一首,下一首,Next,次の曲
+player_btn_playlist,播放列表,播放列表,Playlist,再生リスト
+player_btn_shuffle_on,隨機播放：開啟,随机播放：开启,Shuffle: On,シャッフル: オン
+player_btn_shuffle_off,隨機播放：關閉,随机播放：关闭,Shuffle: Off,シャッフル: オフ
+player_loop_none,循環：關閉,循环：关闭,Repeat: Off,リピート: オフ
+player_loop_playlist,循環：列表,循环：列表,Repeat: All,リピート: リスト全体
+player_loop_single,循環：單曲,循环：单曲,Repeat: One,リピート: 1曲
+''');
+      return i18n;
+    }
+
+    testWidgets(
+      'Filters files case-insensitively, hides non-matches, and restores on clear',
+      (tester) async {
+        final i18n = createTestI18n();
+        await i18n.setLanguage('en');
+
+        final fileService = _FakeFileService(
+          initialDirectory: '/music',
+          directories: {
+            '/music': [
+              DiscoveredFileItem(
+                entity: Directory('/music/SubFolder'),
+                path: '/music/SubFolder',
+                name: 'SubFolder',
+                category: FileCategory.directory,
+                sizeInBytes: 0,
+                lastModified: null,
+              ),
+              DiscoveredFileItem(
+                entity: File('/music/Moonlight_Sonata.mid'),
+                path: '/music/Moonlight_Sonata.mid',
+                name: 'Moonlight_Sonata.mid',
+                category: FileCategory.midi,
+                sizeInBytes: 2048,
+                lastModified: null,
+              ),
+              DiscoveredFileItem(
+                entity: File('/music/GrandPiano.sf2'),
+                path: '/music/GrandPiano.sf2',
+                name: 'GrandPiano.sf2',
+                category: FileCategory.soundFont,
+                sizeInBytes: 4096,
+                lastModified: null,
+              ),
+            ],
+          },
+        );
+        final fluidService = FluidSynthService();
+        final soundFontService = SoundFontService();
+
+        await tester.pumpWidget(
+          I18nScope(
+            service: i18n,
+            child: MaterialApp(
+              home: FileBrowserView(
+                fileService: fileService,
+                fluidService: fluidService,
+                soundFontService: soundFontService,
+                i18nService: i18n,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('SubFolder'), findsOneWidget);
+        expect(find.text('Moonlight_Sonata.mid'), findsOneWidget);
+        expect(find.text('GrandPiano.sf2'), findsOneWidget);
+
+        // Filter case-insensitively
+        await tester.enterText(find.byType(TextField), 'moonlight');
+        await tester.pump();
+
+        expect(find.text('Moonlight_Sonata.mid'), findsOneWidget);
+        expect(find.text('SubFolder'), findsNothing);
+        expect(find.text('GrandPiano.sf2'), findsNothing);
+
+        // Clear filter via clear icon button
+        final clearButton = find.byIcon(Icons.clear_rounded);
+        expect(clearButton, findsOneWidget);
+        await tester.tap(clearButton);
+        await tester.pump();
+
+        expect(find.text('SubFolder'), findsOneWidget);
+        expect(find.text('Moonlight_Sonata.mid'), findsOneWidget);
+        expect(find.text('GrandPiano.sf2'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Shows empty filter message when no files match query',
+      (tester) async {
+        final i18n = createTestI18n();
+        await i18n.setLanguage('en');
+
+        final fileService = _FakeFileService(
+          initialDirectory: '/music',
+          directories: {
+            '/music': [
+              DiscoveredFileItem(
+                entity: File('/music/Bach.mid'),
+                path: '/music/Bach.mid',
+                name: 'Bach.mid',
+                category: FileCategory.midi,
+                sizeInBytes: 1024,
+                lastModified: null,
+              ),
+            ],
+          },
+        );
+        final fluidService = FluidSynthService();
+        final soundFontService = SoundFontService();
+
+        await tester.pumpWidget(
+          I18nScope(
+            service: i18n,
+            child: MaterialApp(
+              home: FileBrowserView(
+                fileService: fileService,
+                fluidService: fluidService,
+                soundFontService: soundFontService,
+                i18nService: i18n,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        await tester.enterText(find.byType(TextField), 'nonexistent');
+        await tester.pump();
+
+        expect(find.text('Bach.mid'), findsNothing);
+        expect(find.byIcon(Icons.search_off_rounded), findsOneWidget);
+        expect(find.text('No files match your filter'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Automatically clears filter when navigating to a new directory',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (tester) async {
+        final i18n = createTestI18n();
+        await i18n.setLanguage('en');
+
+        final fileService = _FakeFileService(
+          initialDirectory: '/music',
+          directories: {
+            '/music': [
+              DiscoveredFileItem(
+                entity: Directory('/music/Classical'),
+                path: '/music/Classical',
+                name: 'Classical',
+                category: FileCategory.directory,
+                sizeInBytes: 0,
+                lastModified: null,
+              ),
+              DiscoveredFileItem(
+                entity: File('/music/Jazz.mid'),
+                path: '/music/Jazz.mid',
+                name: 'Jazz.mid',
+                category: FileCategory.midi,
+                sizeInBytes: 1024,
+                lastModified: null,
+              ),
+            ],
+            '/music/Classical': [
+              DiscoveredFileItem(
+                entity: File('/music/Classical/Symphony.mid'),
+                path: '/music/Classical/Symphony.mid',
+                name: 'Symphony.mid',
+                category: FileCategory.midi,
+                sizeInBytes: 2048,
+                lastModified: null,
+              ),
+              DiscoveredFileItem(
+                entity: File('/music/Classical/Nocturne.mid'),
+                path: '/music/Classical/Nocturne.mid',
+                name: 'Nocturne.mid',
+                category: FileCategory.midi,
+                sizeInBytes: 1536,
+                lastModified: null,
+              ),
+            ],
+          },
+        );
+        final fluidService = FluidSynthService();
+        final soundFontService = SoundFontService();
+
+        await tester.pumpWidget(
+          I18nScope(
+            service: i18n,
+            child: MaterialApp(
+              home: FileBrowserView(
+                fileService: fileService,
+                fluidService: fluidService,
+                soundFontService: soundFontService,
+                i18nService: i18n,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // Filter to show only Classical folder
+        await tester.enterText(find.byType(TextField), 'class');
+        await tester.pump();
+        expect(find.text('Classical'), findsOneWidget);
+        expect(find.text('Jazz.mid'), findsNothing);
+
+        // Tap into Classical directory
+        await tester.tap(find.text('Classical'));
+        await tester.pump();
+
+        // Filter text should be cleared, input focused, and all files in Classical visible
+        final textField = tester.widget<TextField>(find.byType(TextField));
+        expect(textField.controller?.text, isEmpty);
+        expect(textField.focusNode?.hasFocus, isTrue);
+        expect(find.text('Symphony.mid'), findsOneWidget);
+        expect(find.text('Nocturne.mid'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Automatically focuses filter input when file list updates',
+      variant: TargetPlatformVariant.desktop(),
+      (tester) async {
+        final i18n = createTestI18n();
+        await i18n.setLanguage('en');
+
+        final fileService = _FakeFileService(
+          initialDirectory: '/music',
+          directories: {
+            '/music': [
+              DiscoveredFileItem(
+                entity: File('/music/Initial.mid'),
+                path: '/music/Initial.mid',
+                name: 'Initial.mid',
+                category: FileCategory.midi,
+                sizeInBytes: 1024,
+                lastModified: null,
+              ),
+            ],
+          },
+        );
+        final fluidService = FluidSynthService();
+        final soundFontService = SoundFontService();
+
+        await tester.pumpWidget(
+          I18nScope(
+            service: i18n,
+            child: MaterialApp(
+              home: FileBrowserView(
+                fileService: fileService,
+                fluidService: fluidService,
+                soundFontService: soundFontService,
+                i18nService: i18n,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final textField = tester.widget<TextField>(find.byType(TextField));
+        textField.focusNode?.unfocus();
+        await tester.pump();
+        expect(textField.focusNode?.hasFocus, isFalse);
+
+        // Update file list in the same directory
+        fileService.updateCurrentFiles([
+          DiscoveredFileItem(
+            entity: File('/music/Updated.mid'),
+            path: '/music/Updated.mid',
+            name: 'Updated.mid',
+            category: FileCategory.midi,
+            sizeInBytes: 2048,
+            lastModified: null,
+          ),
+        ]);
+        await tester.pump();
+
+        expect(find.text('Updated.mid'), findsOneWidget);
+        expect(textField.focusNode?.hasFocus, isTrue);
+      },
+    );
+
+    testWidgets(
+      'Does not auto-focus filter input on mobile platforms when file list updates',
+      variant: const TargetPlatformVariant(<TargetPlatform>{
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+      (tester) async {
+        final i18n = createTestI18n();
+        await i18n.setLanguage('en');
+
+        final fileService = _FakeFileService(
+          initialDirectory: '/music',
+          directories: {
+            '/music': [
+              DiscoveredFileItem(
+                entity: File('/music/Initial.mid'),
+                path: '/music/Initial.mid',
+                name: 'Initial.mid',
+                category: FileCategory.midi,
+                sizeInBytes: 1024,
+                lastModified: null,
+              ),
+            ],
+          },
+        );
+        final fluidService = FluidSynthService();
+        final soundFontService = SoundFontService();
+
+        await tester.pumpWidget(
+          I18nScope(
+            service: i18n,
+            child: MaterialApp(
+              home: FileBrowserView(
+                fileService: fileService,
+                fluidService: fluidService,
+                soundFontService: soundFontService,
+                i18nService: i18n,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final textField = tester.widget<TextField>(find.byType(TextField));
+        textField.focusNode?.unfocus();
+        await tester.pump();
+        expect(textField.focusNode?.hasFocus, isFalse);
+
+        // Update file list in the same directory
+        fileService.updateCurrentFiles([
+          DiscoveredFileItem(
+            entity: File('/music/Updated.mid'),
+            path: '/music/Updated.mid',
+            name: 'Updated.mid',
+            category: FileCategory.midi,
+            sizeInBytes: 2048,
+            lastModified: null,
+          ),
+        ]);
+        await tester.pump();
+
+        expect(find.text('Updated.mid'), findsOneWidget);
+        expect(textField.focusNode?.hasFocus, isFalse);
+      },
+    );
+  });
+}
+
+class _FakeFileService extends FileService {
+  final Map<String, List<DiscoveredFileItem>> directories;
+  String _dirPath;
+
+  _FakeFileService({
+    required String initialDirectory,
+    required this.directories,
+  }) : _dirPath = initialDirectory;
+
+  @override
+  String? get currentDirectoryPath => _dirPath;
+
+  @override
+  List<DiscoveredFileItem> get currentFiles =>
+      List.unmodifiable(directories[_dirPath] ?? const []);
+
+  @override
+  bool get isLoading => false;
+
+  @override
+  bool get permissionGranted => true;
+
+  @override
+  Future<void> navigateTo(String dirPath) async {
+    _dirPath = dirPath;
+    notifyListeners();
+  }
+
+  void updateCurrentFiles(List<DiscoveredFileItem> files) {
+    directories[_dirPath] = files;
+    notifyListeners();
+  }
 }
 
 class _LifecycleTestFluidSynthService extends FluidSynthService {

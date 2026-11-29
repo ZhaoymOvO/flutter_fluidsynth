@@ -126,7 +126,7 @@ class _MainNavigationPageState extends State<MainNavigationPage>
   }
 }
 
-class FileBrowserView extends StatelessWidget {
+class FileBrowserView extends StatefulWidget {
   final FileService fileService;
   final FluidSynthService fluidService;
   final SoundFontService soundFontService;
@@ -140,42 +140,131 @@ class FileBrowserView extends StatelessWidget {
     required this.i18nService,
   });
 
+  @override
+  State<FileBrowserView> createState() => _FileBrowserViewState();
+}
+
+class _FileBrowserViewState extends State<FileBrowserView> {
+  final TextEditingController _filterController = TextEditingController();
+  final FocusNode _filterFocusNode = FocusNode();
+  String _filterQuery = '';
+  String? _lastDirectoryPath;
+  bool _wasLoading = false;
+  List<String> _lastFilePaths = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _lastDirectoryPath = widget.fileService.currentDirectoryPath;
+    _wasLoading = widget.fileService.isLoading;
+    _lastFilePaths = widget.fileService.currentFiles
+        .map((item) => item.path)
+        .toList();
+    widget.fileService.addListener(_onFileServiceChanged);
+  }
+
+  @override
+  void didUpdateWidget(FileBrowserView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.fileService != widget.fileService) {
+      oldWidget.fileService.removeListener(_onFileServiceChanged);
+      widget.fileService.addListener(_onFileServiceChanged);
+      _lastDirectoryPath = widget.fileService.currentDirectoryPath;
+      _wasLoading = widget.fileService.isLoading;
+      _lastFilePaths = widget.fileService.currentFiles
+          .map((item) => item.path)
+          .toList();
+    }
+  }
+
+  bool get _shouldAutoFocusFilter =>
+      defaultTargetPlatform != TargetPlatform.android &&
+      defaultTargetPlatform != TargetPlatform.iOS;
+
+  void _requestFilterFocus() {
+    if (!_shouldAutoFocusFilter) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ModalRoute.of(context)?.isCurrent ?? true) {
+        _filterFocusNode.requestFocus();
+      }
+    });
+  }
+
+  void _onFileServiceChanged() {
+    final currentPath = widget.fileService.currentDirectoryPath;
+    final isLoading = widget.fileService.isLoading;
+    final currentFilePaths = widget.fileService.currentFiles
+        .map((item) => item.path)
+        .toList();
+
+    final pathChanged = currentPath != _lastDirectoryPath;
+    final finishedLoading = _wasLoading && !isLoading;
+    final filesChanged = !listEquals(currentFilePaths, _lastFilePaths);
+
+    _lastDirectoryPath = currentPath;
+    _wasLoading = isLoading;
+    _lastFilePaths = currentFilePaths;
+
+    if (pathChanged &&
+        (_filterController.text.isNotEmpty || _filterQuery.isNotEmpty)) {
+      _filterController.clear();
+      if (mounted) {
+        setState(() => _filterQuery = '');
+      } else {
+        _filterQuery = '';
+      }
+    }
+
+    if (!isLoading && (pathChanged || finishedLoading || filesChanged)) {
+      _requestFilterFocus();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.fileService.removeListener(_onFileServiceChanged);
+    _filterFocusNode.dispose();
+    _filterController.dispose();
+    super.dispose();
+  }
+
   Future<void> _handleFileClick(
     BuildContext context,
     DiscoveredFileItem item, {
     bool singleOnly = false,
   }) async {
     if (item.isDirectory) {
-      await fileService.navigateTo(item.path);
+      await widget.fileService.navigateTo(item.path);
       return;
     }
 
     if (item.isMidi) {
       // If tapping the currently active MIDI track and not single-only override, toggle pause/play
       if (!singleOnly &&
-          fluidService.currentMidiPath != null &&
-          p.equals(fluidService.currentMidiPath!, item.path)) {
-        if (fluidService.isPlaying) {
-          fluidService.pause();
+          widget.fluidService.currentMidiPath != null &&
+          p.equals(widget.fluidService.currentMidiPath!, item.path)) {
+        if (widget.fluidService.isPlaying) {
+          widget.fluidService.pause();
           return;
-        } else if (fluidService.isPaused) {
-          fluidService.resume();
+        } else if (widget.fluidService.isPaused) {
+          widget.fluidService.resume();
           return;
         }
       }
 
       // Check if FluidSynth library is loaded!
-      if (!fluidService.isLibraryLoaded) {
+      if (!widget.fluidService.isLibraryLoaded) {
         _showNoFluidSynthDialog(context);
         return;
       }
 
       // Check if SoundFont is loaded or available
-      if (!fluidService.hasLoadedSoundFont) {
+      if (!widget.fluidService.hasLoadedSoundFont) {
         // Try auto-loading active SoundFont from service if exists
-        final activeSf = soundFontService.activeSoundFontPath;
+        final activeSf = widget.soundFontService.activeSoundFontPath;
         if (activeSf != null) {
-          final loaded = await fluidService.loadSoundFont(activeSf);
+          final loaded = await widget.fluidService.loadSoundFont(activeSf);
           if (!loaded) {
             if (context.mounted) {
               _showNoSoundFontDialog(context);
@@ -190,18 +279,18 @@ class FileBrowserView extends StatelessWidget {
 
       // Populate playlist: singleOnly or all MIDI files in current folder
       if (singleOnly) {
-        fluidService.setPlaylist([item.path], initialIndex: 0);
+        widget.fluidService.setPlaylist([item.path], initialIndex: 0);
       } else {
-        final allMidi = fileService.currentFiles
+        final allMidi = widget.fileService.currentFiles
             .where((f) => f.isMidi)
             .map((f) => f.path)
             .toList();
         final idx = allMidi.indexWhere((fPath) => p.equals(fPath, item.path));
-        fluidService.setPlaylist(allMidi, initialIndex: idx >= 0 ? idx : 0);
+        widget.fluidService.setPlaylist(allMidi, initialIndex: idx >= 0 ? idx : 0);
       }
 
       // Play MIDI file
-      final success = await fluidService.playMidi(item.path);
+      final success = await widget.fluidService.playMidi(item.path);
       if (!success && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -212,10 +301,12 @@ class FileBrowserView extends StatelessWidget {
       }
     } else if (item.isSoundFont) {
       // Save SoundFont to known list and activate it!
-      final added = await soundFontService.addAndActivateSoundFont(item.path);
+      final added = await widget.soundFontService.addAndActivateSoundFont(
+        item.path,
+      );
       if (added) {
-        if (fluidService.isLibraryLoaded) {
-          final loaded = await fluidService.loadSoundFont(item.path);
+        if (widget.fluidService.isLibraryLoaded) {
+          final loaded = await widget.fluidService.loadSoundFont(item.path);
           if (context.mounted) {
             if (loaded) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -249,9 +340,9 @@ class FileBrowserView extends StatelessWidget {
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => SettingsPage(
-                          fluidService: fluidService,
-                          soundFontService: soundFontService,
-                          i18nService: i18nService,
+                          fluidService: widget.fluidService,
+                          soundFontService: widget.soundFontService,
+                          i18nService: widget.i18nService,
                         ),
                       ),
                     );
@@ -293,9 +384,9 @@ class FileBrowserView extends StatelessWidget {
               Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => SettingsPage(
-                    fluidService: fluidService,
-                    soundFontService: soundFontService,
-                    i18nService: i18nService,
+                    fluidService: widget.fluidService,
+                    soundFontService: widget.soundFontService,
+                    i18nService: widget.i18nService,
                   ),
                 ),
               );
@@ -333,11 +424,20 @@ class FileBrowserView extends StatelessWidget {
 
     return ListenableBuilder(
       listenable: Listenable.merge([
-        fileService,
-        fluidService,
-        soundFontService,
+        widget.fileService,
+        widget.fluidService,
+        widget.soundFontService,
       ]),
       builder: (ctx, _) {
+        final trimmedQuery = _filterQuery.trim().toLowerCase();
+        final filteredFiles = trimmedQuery.isEmpty
+            ? widget.fileService.currentFiles
+            : widget.fileService.currentFiles
+                  .where(
+                    (item) => item.name.toLowerCase().contains(trimmedQuery),
+                  )
+                  .toList();
+
         return Scaffold(
           extendBody: true,
           appBar: AppBar(
@@ -351,28 +451,28 @@ class FileBrowserView extends StatelessWidget {
                 IconButton(
                   icon: const Icon(Icons.home, size: 20),
                   tooltip: context.tr('home_btn_home'),
-                  onPressed: () => fileService.navigateToHome(),
+                  onPressed: () => widget.fileService.navigateToHome(),
                 ),
                 if (defaultTargetPlatform != TargetPlatform.android &&
                     defaultTargetPlatform != TargetPlatform.iOS)
                   IconButton(
                     icon: const Icon(Icons.storage_rounded, size: 20),
                     tooltip: context.tr('home_btn_volumes'),
-                    onPressed: () => fileService.navigateToVolumes(),
+                    onPressed: () => widget.fileService.navigateToVolumes(),
                   ),
                 IconButton(
                   icon: const Icon(Icons.arrow_upward, size: 20),
                   tooltip: context.tr('home_btn_parent_dir'),
-                  onPressed: fileService.canNavigateUp
-                      ? () => fileService.navigateUp()
+                  onPressed: widget.fileService.canNavigateUp
+                      ? () => widget.fileService.navigateUp()
                       : null,
                 ),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
-                    fileService.isDrivesView
+                    widget.fileService.isDrivesView
                         ? context.tr('home_this_pc')
-                        : (fileService.currentDirectoryPath ?? ''),
+                        : (widget.fileService.currentDirectoryPath ?? ''),
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontFamily: 'monospace',
                     ),
@@ -390,9 +490,9 @@ class FileBrowserView extends StatelessWidget {
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => SettingsPage(
-                        fluidService: fluidService,
-                        soundFontService: soundFontService,
-                        i18nService: i18nService,
+                        fluidService: widget.fluidService,
+                        soundFontService: widget.soundFontService,
+                        i18nService: widget.i18nService,
                       ),
                     ),
                   );
@@ -404,7 +504,7 @@ class FileBrowserView extends StatelessWidget {
           body: Column(
             children: [
               // FluidSynth dynamic library not loaded warning banner
-              if (!fluidService.isLibraryLoaded)
+              if (!widget.fluidService.isLibraryLoaded)
                 Container(
                   color: theme.colorScheme.errorContainer,
                   padding: const EdgeInsets.symmetric(
@@ -434,9 +534,9 @@ class FileBrowserView extends StatelessWidget {
                           Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) => SettingsPage(
-                                fluidService: fluidService,
-                                soundFontService: soundFontService,
-                                i18nService: i18nService,
+                                fluidService: widget.fluidService,
+                                soundFontService: widget.soundFontService,
+                                i18nService: widget.i18nService,
                               ),
                             ),
                           );
@@ -448,7 +548,7 @@ class FileBrowserView extends StatelessWidget {
                 ),
 
               // Permission check warning if needed
-              if (!fileService.permissionGranted)
+              if (!widget.fileService.permissionGranted)
                 Container(
                   color: theme.colorScheme.tertiaryContainer,
                   padding: const EdgeInsets.symmetric(
@@ -475,12 +575,48 @@ class FileBrowserView extends StatelessWidget {
                       ),
                       TextButton(
                         onPressed: () =>
-                            fileService.requestStoragePermissions(),
+                            widget.fileService.requestStoragePermissions(),
                         child: Text(context.tr('home_btn_request_permission')),
                       ),
                     ],
                   ),
                 ),
+
+              // File filter input bar
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: TextField(
+                  controller: _filterController,
+                  focusNode: _filterFocusNode,
+                  onChanged: (value) => setState(() => _filterQuery = value),
+                  decoration: InputDecoration(
+                    hintText: context.tr('home_filter_hint'),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _filterQuery.isNotEmpty
+                        ? IconButton(
+                            tooltip: context.tr('home_filter_clear'),
+                            icon: const Icon(Icons.clear_rounded, size: 20),
+                            onPressed: () {
+                              _filterController.clear();
+                              setState(() => _filterQuery = '');
+                            },
+                          )
+                        : null,
+                    isDense: true,
+                    filled: true,
+                    fillColor: theme.colorScheme.surfaceContainerHighest
+                        .withValues(alpha: 0.5),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                ),
+              ),
 
               // Loading indicator or file list with pull-to-refresh
               Expanded(
@@ -494,8 +630,8 @@ class FileBrowserView extends StatelessWidget {
                     },
                   ),
                   child: RefreshIndicator(
-                    onRefresh: () => fileService.scanCurrentDirectory(),
-                    child: fileService.isLoading
+                    onRefresh: () => widget.fileService.scanCurrentDirectory(),
+                    child: widget.fileService.isLoading
                         ? Center(
                             child: Padding(
                               padding: EdgeInsets.only(
@@ -511,7 +647,7 @@ class FileBrowserView extends StatelessWidget {
                               ),
                             ),
                           )
-                        : fileService.currentFiles.isEmpty
+                        : filteredFiles.isEmpty
                         ? LayoutBuilder(
                             builder: (context, constraints) =>
                                 SingleChildScrollView(
@@ -532,13 +668,27 @@ class FileBrowserView extends StatelessWidget {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Icon(
-                                              Icons.folder_open,
+                                              widget
+                                                      .fileService
+                                                      .currentFiles
+                                                      .isEmpty
+                                                  ? Icons.folder_open
+                                                  : Icons.search_off_rounded,
                                               size: 64,
                                               color: theme.disabledColor,
                                             ),
                                             const SizedBox(height: 16),
                                             Text(
-                                              context.tr('home_no_files_found'),
+                                              widget
+                                                      .fileService
+                                                      .currentFiles
+                                                      .isEmpty
+                                                  ? context.tr(
+                                                      'home_no_files_found',
+                                                    )
+                                                  : context.tr(
+                                                      'home_filter_no_matches',
+                                                    ),
                                               textAlign: TextAlign.center,
                                               style: theme.textTheme.bodyMedium
                                                   ?.copyWith(
@@ -559,11 +709,11 @@ class FileBrowserView extends StatelessWidget {
                             padding: EdgeInsets.only(
                               bottom: playerBottomPadding,
                             ),
-                            itemCount: fileService.currentFiles.length,
+                            itemCount: filteredFiles.length,
                             separatorBuilder: (context, index) =>
                                 const Divider(height: 1),
                             itemBuilder: (ctx, index) {
-                              final item = fileService.currentFiles[index];
+                              final item = filteredFiles[index];
                               return _buildFileTile(context, item);
                             },
                           ),
@@ -574,13 +724,13 @@ class FileBrowserView extends StatelessWidget {
           ),
           bottomNavigationBar: ListenableBuilder(
             listenable: Listenable.merge([
-              fluidService,
-              soundFontService,
+              widget.fluidService,
+              widget.soundFontService,
             ]),
             builder: (ctx, _) {
               return PlayerWidget(
-                fluidService: fluidService,
-                soundFontService: soundFontService,
+                fluidService: widget.fluidService,
+                soundFontService: widget.soundFontService,
               );
             },
           ),
@@ -627,9 +777,9 @@ class FileBrowserView extends StatelessWidget {
 
     if (item.isMidi) {
       final isCurrentTrack =
-          fluidService.currentMidiPath != null &&
-          p.equals(fluidService.currentMidiPath!, item.path);
-      final isCurrentPlaying = isCurrentTrack && fluidService.isPlaying;
+          widget.fluidService.currentMidiPath != null &&
+          p.equals(widget.fluidService.currentMidiPath!, item.path);
+      final isCurrentPlaying = isCurrentTrack && widget.fluidService.isPlaying;
 
       return ListTile(
         leading: CircleAvatar(
@@ -673,7 +823,7 @@ class FileBrowserView extends StatelessWidget {
             padding: const EdgeInsets.all(6),
           ),
           onPressed: () {
-            fluidService.addToPlaylistNext(item.path);
+            widget.fluidService.addToPlaylistNext(item.path);
             ScaffoldMessenger.of(context).hideCurrentSnackBar();
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -692,10 +842,10 @@ class FileBrowserView extends StatelessWidget {
 
     // SoundFont (.sf2 / .sf3 / .dls)
     final isCurrentSf =
-        (soundFontService.activeSoundFontPath != null &&
-            p.equals(soundFontService.activeSoundFontPath!, item.path)) ||
-        (fluidService.loadedSfPath != null &&
-            p.equals(fluidService.loadedSfPath!, item.path));
+        (widget.soundFontService.activeSoundFontPath != null &&
+            p.equals(widget.soundFontService.activeSoundFontPath!, item.path)) ||
+        (widget.fluidService.loadedSfPath != null &&
+            p.equals(widget.fluidService.loadedSfPath!, item.path));
 
     return ListTile(
       leading: CircleAvatar(
