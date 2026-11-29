@@ -880,20 +880,20 @@ class _FileBrowserViewState extends State<FileBrowserView> {
           color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
-      trailing: isCurrentSf
-          ? Chip(
-              label: Text(context.tr('sf_status_active')),
-              backgroundColor: theme.colorScheme.tertiaryContainer,
-              labelStyle: TextStyle(
-                color: theme.colorScheme.onTertiaryContainer,
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-              ),
-            )
-          : OutlinedButton(
-              onPressed: () => _handleFileClick(context, item),
-              child: Text(context.tr('sf_btn_set_active')),
-            ),
+      trailing: IconButton(
+        tooltip: isCurrentSf
+            ? context.tr('sf_status_active')
+            : context.tr('sf_btn_set_active'),
+        icon: Icon(
+          isCurrentSf
+              ? Icons.check_box
+              : Icons.check_box_outline_blank,
+          color: isCurrentSf
+              ? theme.colorScheme.tertiary
+              : theme.colorScheme.onSurfaceVariant,
+        ),
+        onPressed: isCurrentSf ? null : () => _handleFileClick(context, item),
+      ),
       onTap: () => _handleFileClick(context, item),
     );
   }
