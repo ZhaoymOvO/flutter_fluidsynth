@@ -1864,6 +1864,113 @@ player_loop_single,循環：單曲,循环：单曲,Repeat: One,リピート: 1�
         expect(textField.focusNode?.hasFocus, isFalse);
       },
     );
+
+    testWidgets(
+      'Focuses filter input when tapping file list on desktop',
+      variant: TargetPlatformVariant.desktop(),
+      (tester) async {
+        final i18n = createTestI18n();
+        await i18n.setLanguage('en');
+
+        final fileService = _FakeFileService(
+          initialDirectory: '/music',
+          directories: {
+            '/music': [
+              DiscoveredFileItem(
+                entity: File('/music/Song.mid'),
+                path: '/music/Song.mid',
+                name: 'Song.mid',
+                category: FileCategory.midi,
+                sizeInBytes: 1024,
+                lastModified: null,
+              ),
+            ],
+          },
+        );
+        final fluidService = FluidSynthService();
+        final soundFontService = SoundFontService();
+
+        await tester.pumpWidget(
+          I18nScope(
+            service: i18n,
+            child: MaterialApp(
+              home: FileBrowserView(
+                fileService: fileService,
+                fluidService: fluidService,
+                soundFontService: soundFontService,
+                i18nService: i18n,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final textField = tester.widget<TextField>(find.byType(TextField));
+        textField.focusNode?.unfocus();
+        await tester.pump();
+        expect(textField.focusNode?.hasFocus, isFalse);
+
+        await tester.tap(find.byType(ListView));
+        await tester.pump();
+
+        expect(textField.focusNode?.hasFocus, isTrue);
+      },
+    );
+
+    testWidgets(
+      'Does not focus filter input when tapping file list on mobile',
+      variant: const TargetPlatformVariant(<TargetPlatform>{
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+      (tester) async {
+        final i18n = createTestI18n();
+        await i18n.setLanguage('en');
+
+        final fileService = _FakeFileService(
+          initialDirectory: '/music',
+          directories: {
+            '/music': [
+              DiscoveredFileItem(
+                entity: File('/music/Song.mid'),
+                path: '/music/Song.mid',
+                name: 'Song.mid',
+                category: FileCategory.midi,
+                sizeInBytes: 1024,
+                lastModified: null,
+              ),
+            ],
+          },
+        );
+        final fluidService = FluidSynthService();
+        final soundFontService = SoundFontService();
+
+        await tester.pumpWidget(
+          I18nScope(
+            service: i18n,
+            child: MaterialApp(
+              home: FileBrowserView(
+                fileService: fileService,
+                fluidService: fluidService,
+                soundFontService: soundFontService,
+                i18nService: i18n,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final textField = tester.widget<TextField>(find.byType(TextField));
+        textField.focusNode?.unfocus();
+        await tester.pump();
+        expect(textField.focusNode?.hasFocus, isFalse);
+
+        await tester.tap(find.byType(ListView));
+        await tester.pump();
+
+        expect(textField.focusNode?.hasFocus, isFalse);
+      },
+    );
   });
 }
 

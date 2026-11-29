@@ -620,103 +620,110 @@ class _FileBrowserViewState extends State<FileBrowserView> {
 
               // Loading indicator or file list with pull-to-refresh
               Expanded(
-                child: ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(context).copyWith(
-                    dragDevices: {
-                      PointerDeviceKind.touch,
-                      PointerDeviceKind.mouse,
-                      PointerDeviceKind.trackpad,
-                      PointerDeviceKind.stylus,
-                    },
-                  ),
-                  child: RefreshIndicator(
-                    onRefresh: () => widget.fileService.scanCurrentDirectory(),
-                    child: widget.fileService.isLoading
-                        ? Center(
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                bottom: playerBottomPadding,
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerUp: (_) => _requestFilterFocus(),
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context).copyWith(
+                      dragDevices: {
+                        PointerDeviceKind.touch,
+                        PointerDeviceKind.mouse,
+                        PointerDeviceKind.trackpad,
+                        PointerDeviceKind.stylus,
+                      },
+                    ),
+                    child: RefreshIndicator(
+                      onRefresh: () =>
+                          widget.fileService.scanCurrentDirectory(),
+                      child: widget.fileService.isLoading
+                          ? Center(
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: playerBottomPadding,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const CircularProgressIndicator(),
+                                    const SizedBox(height: 12),
+                                    Text(context.tr('common_loading')),
+                                  ],
+                                ),
                               ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const CircularProgressIndicator(),
-                                  const SizedBox(height: 12),
-                                  Text(context.tr('common_loading')),
-                                ],
-                              ),
-                            ),
-                          )
-                        : filteredFiles.isEmpty
-                        ? LayoutBuilder(
-                            builder: (context, constraints) =>
-                                SingleChildScrollView(
-                                  physics:
-                                      const AlwaysScrollableScrollPhysics(),
-                                  padding: EdgeInsets.only(
-                                    bottom: playerBottomPadding,
-                                  ),
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      minHeight: constraints.maxHeight -
-                                          playerBottomPadding,
+                            )
+                          : filteredFiles.isEmpty
+                          ? LayoutBuilder(
+                              builder: (context, constraints) =>
+                                  SingleChildScrollView(
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(),
+                                    padding: EdgeInsets.only(
+                                      bottom: playerBottomPadding,
                                     ),
-                                    child: Center(
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(32),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              widget
-                                                      .fileService
-                                                      .currentFiles
-                                                      .isEmpty
-                                                  ? Icons.folder_open
-                                                  : Icons.search_off_rounded,
-                                              size: 64,
-                                              color: theme.disabledColor,
-                                            ),
-                                            const SizedBox(height: 16),
-                                            Text(
-                                              widget
-                                                      .fileService
-                                                      .currentFiles
-                                                      .isEmpty
-                                                  ? context.tr(
-                                                      'home_no_files_found',
-                                                    )
-                                                  : context.tr(
-                                                      'home_filter_no_matches',
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        minHeight: constraints.maxHeight -
+                                            playerBottomPadding,
+                                      ),
+                                      child: Center(
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(32),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                widget
+                                                        .fileService
+                                                        .currentFiles
+                                                        .isEmpty
+                                                    ? Icons.folder_open
+                                                    : Icons.search_off_rounded,
+                                                size: 64,
+                                                color: theme.disabledColor,
+                                              ),
+                                              const SizedBox(height: 16),
+                                              Text(
+                                                widget
+                                                        .fileService
+                                                        .currentFiles
+                                                        .isEmpty
+                                                    ? context.tr(
+                                                        'home_no_files_found',
+                                                      )
+                                                    : context.tr(
+                                                        'home_filter_no_matches',
+                                                      ),
+                                                textAlign: TextAlign.center,
+                                                style: theme
+                                                    .textTheme
+                                                    .bodyMedium
+                                                    ?.copyWith(
+                                                      color: theme
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
                                                     ),
-                                              textAlign: TextAlign.center,
-                                              style: theme.textTheme.bodyMedium
-                                                  ?.copyWith(
-                                                    color: theme
-                                                        .colorScheme
-                                                        .onSurfaceVariant,
-                                                  ),
-                                            ),
-                                          ],
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                          )
-                        : ListView.separated(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: EdgeInsets.only(
-                              bottom: playerBottomPadding,
+                            )
+                          : ListView.separated(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: EdgeInsets.only(
+                                bottom: playerBottomPadding,
+                              ),
+                              itemCount: filteredFiles.length,
+                              separatorBuilder: (context, index) =>
+                                  const Divider(height: 1),
+                              itemBuilder: (ctx, index) {
+                                final item = filteredFiles[index];
+                                return _buildFileTile(context, item);
+                              },
                             ),
-                            itemCount: filteredFiles.length,
-                            separatorBuilder: (context, index) =>
-                                const Divider(height: 1),
-                            itemBuilder: (ctx, index) {
-                              final item = filteredFiles[index];
-                              return _buildFileTile(context, item);
-                            },
-                          ),
+                    ),
                   ),
                 ),
               ),
