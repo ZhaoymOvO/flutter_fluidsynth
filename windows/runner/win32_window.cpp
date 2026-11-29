@@ -29,8 +29,8 @@ constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme"
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
 
-constexpr int kMinWindowWidth = 600;
-constexpr int kMinWindowHeight = 800;
+constexpr int kMinWindowWidth = 480;
+constexpr int kMinWindowHeight = 640;
 
 using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
 
