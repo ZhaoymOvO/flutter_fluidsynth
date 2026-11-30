@@ -933,19 +933,20 @@ class FluidSynthService extends ChangeNotifier {
       // Currently playing this track already
       return;
     }
+    var targetPath = path;
     if (existingIdx >= 0) {
-      _playlist.removeAt(existingIdx);
+      targetPath = _playlist.removeAt(existingIdx);
       if (existingIdx < _playlistIndex) {
         _playlistIndex--;
       }
     }
     if (_playlist.isEmpty) {
-      _playlist.add(path);
+      _playlist.add(targetPath);
       _playlistIndex = 0;
     } else if (_playlistIndex >= 0 && _playlistIndex < _playlist.length) {
-      _playlist.insert(_playlistIndex + 1, path);
+      _playlist.insert(_playlistIndex + 1, targetPath);
     } else {
-      _playlist.add(path);
+      _playlist.add(targetPath);
       _playlistIndex = 0;
     }
     notifyListeners();

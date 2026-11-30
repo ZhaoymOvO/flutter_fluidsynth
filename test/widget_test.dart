@@ -313,10 +313,13 @@ sf_manager_title,已知 SoundFont 清單,已知 SoundFont 列表,Known SoundFont
         ]);
 
         final info = MidiFileInfo.parseBytes(bytes);
-        expect(info.secondsToTick(1.0), equals(480));
-        // At tick 480 (1.0s), tempo switches to 60 BPM (1 beat = 1s = 480 ticks)
-        expect(info.secondsToTick(2.0), equals(960));
-        expect((info.tickToSeconds(960) - 2.0).abs(), lessThan(0.01));
+        // Before tick 480, default tempo is 120 BPM (500,000 us/beat -> 960 ticks/s),
+        // so tick 480 is reached at 0.5s.
+        expect(info.secondsToTick(0.5), equals(480));
+        // At tick 480 (0.5s), tempo switches to 60 BPM (1 beat = 1s = 480 ticks/s).
+        expect(info.secondsToTick(1.0), equals(720));
+        expect(info.secondsToTick(1.5), equals(960));
+        expect((info.tickToSeconds(960) - 1.5).abs(), lessThan(0.01));
       },
     );
   });
