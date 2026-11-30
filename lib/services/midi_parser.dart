@@ -67,6 +67,7 @@ class MidiFileInfo {
     }
 
     final deltaSeconds = seconds - current.timeInSeconds;
+    if (current.microsecondsPerBeat <= 0) return current.tick;
     final deltaTicks =
         (deltaSeconds * division * 1000000.0) / current.microsecondsPerBeat;
     return (current.tick + deltaTicks).round();
@@ -169,9 +170,16 @@ class MidiFileInfo {
           int status = bytes[ptr];
           if ((status & 0x80) != 0) {
             ptr++;
-            runningStatus = status;
+            if (status < 0xF0) {
+              runningStatus = status;
+            } else if (status <= 0xF7 || status == 0xFF) {
+              // Meta, SysEx, and System Common messages cancel running status
+              runningStatus = 0;
+            }
+            // System Real-time (0xF8-0xFE) preserves running status
           } else {
             status = runningStatus;
+            if (status == 0) break;
           }
 
           if (status == 0xFF) {
@@ -189,7 +197,9 @@ class MidiFileInfo {
               // Set Tempo: 3 bytes microseconds per quarter note
               final mpq =
                   (bytes[ptr] << 16) | (bytes[ptr + 1] << 8) | bytes[ptr + 2];
-              rawEvents.add(_RawTempoEvent(currentTick, mpq));
+              if (mpq > 0) {
+                rawEvents.add(_RawTempoEvent(currentTick, mpq));
+              }
             }
 
             ptr += metaLen;
@@ -202,6 +212,14 @@ class MidiFileInfo {
               if ((b & 0x80) == 0) break;
             }
             ptr += sysexLen;
+          } else if (status >= 0xF1 && status <= 0xFE) {
+            // System Common and System Real-time events
+            if (status == 0xF1 || status == 0xF3) {
+              ptr += 1;
+            } else if (status == 0xF2) {
+              ptr += 2;
+            }
+            // 0xF4, 0xF5, 0xF6, and 0xF8-0xFE carry 0 data bytes
           } else {
             // Standard MIDI Channel Voice/Mode event
             final type = status & 0xF0;

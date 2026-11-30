@@ -59,6 +59,8 @@ class FluidSynthBindings {
   late final Pointer<FluidPlayer> Function(Pointer<FluidSynth>) newFluidPlayer;
   late final void Function(Pointer<FluidPlayer>) deleteFluidPlayer;
   late final int Function(Pointer<FluidPlayer>, Pointer<Utf8>) fluidPlayerAdd;
+  late final int Function(Pointer<FluidPlayer>, Pointer<Uint8>, int)?
+  fluidPlayerAddMem;
   late final int Function(Pointer<FluidPlayer>) fluidPlayerPlay;
   late final int Function(Pointer<FluidPlayer>) fluidPlayerStop;
   late final int Function(Pointer<FluidPlayer>) fluidPlayerJoin;
@@ -213,6 +215,18 @@ class FluidSynthBindings {
           NativeFunction<Int32 Function(Pointer<FluidPlayer>, Pointer<Utf8>)>
         >('fluid_player_add')
         .asFunction();
+
+    try {
+      fluidPlayerAddMem = lib
+          .lookup<
+            NativeFunction<
+              Int32 Function(Pointer<FluidPlayer>, Pointer<Uint8>, Size)
+            >
+          >('fluid_player_add_mem')
+          .asFunction();
+    } catch (_) {
+      fluidPlayerAddMem = null;
+    }
 
     fluidPlayerPlay = lib
         .lookup<NativeFunction<Int32 Function(Pointer<FluidPlayer>)>>(

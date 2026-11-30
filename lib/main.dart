@@ -78,7 +78,7 @@ void _initServicesAsync(
   }
 }
 
-class FluidMidiApp extends StatefulWidget {
+class FluidMidiApp extends StatelessWidget {
   final I18nService i18nService;
   final SoundFontService soundFontService;
   final FluidSynthService fluidService;
@@ -93,49 +93,14 @@ class FluidMidiApp extends StatefulWidget {
   });
 
   @override
-  State<FluidMidiApp> createState() => _FluidMidiAppState();
-}
-
-class _FluidMidiAppState extends State<FluidMidiApp> {
-  late final AppLifecycleListener _lifecycleListener;
-
-  @override
-  void initState() {
-    super.initState();
-    _lifecycleListener = AppLifecycleListener(
-      onExitRequested: () async {
-        widget.fluidService.stop();
-        return AppExitResponse.exit;
-      },
-      onDetach: () {
-        widget.fluidService.stop();
-      },
-    );
-  }
-
-  @override
-  void reassemble() {
-    super.reassemble();
-    // Stop playback immediately upon Flutter hot reload
-    widget.fluidService.stop();
-  }
-
-  @override
-  void dispose() {
-    _lifecycleListener.dispose();
-    widget.fluidService.stop();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return I18nScope(
-      service: widget.i18nService,
+      service: i18nService,
       child: ListenableBuilder(
-        listenable: widget.i18nService,
+        listenable: i18nService,
         builder: (context, _) {
           final fontFallbacks = _getFontFamilyFallback(
-            widget.i18nService.currentLanguage,
+            i18nService.currentLanguage,
           );
           return DynamicColorBuilder(
             builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
@@ -153,7 +118,7 @@ class _FluidMidiAppState extends State<FluidMidiApp> {
                   );
 
               return MaterialApp(
-                title: widget.i18nService.t('app_title'),
+                title: i18nService.t('app_title'),
                 debugShowCheckedModeBanner: false,
                 theme: ThemeData(
                   useMaterial3: true,
@@ -183,10 +148,10 @@ class _FluidMidiAppState extends State<FluidMidiApp> {
                 ),
                 themeMode: ThemeMode.system,
                 home: MainNavigationPage(
-                  fileService: widget.fileService,
-                  fluidService: widget.fluidService,
-                  soundFontService: widget.soundFontService,
-                  i18nService: widget.i18nService,
+                  fileService: fileService,
+                  fluidService: fluidService,
+                  soundFontService: soundFontService,
+                  i18nService: i18nService,
                 ),
               );
             },

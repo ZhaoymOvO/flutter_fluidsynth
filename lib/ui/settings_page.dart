@@ -9,7 +9,7 @@ import '../services/fluidsynth_service.dart';
 import '../services/soundfont_service.dart';
 import 'soundfont_dialog.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   final FluidSynthService fluidService;
   final SoundFontService soundFontService;
   final I18nService i18nService;
@@ -20,6 +20,34 @@ class SettingsPage extends StatelessWidget {
     required this.soundFontService,
     required this.i18nService,
   });
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  late final AppLifecycleListener _lifecycleListener;
+
+  FluidSynthService get fluidService => widget.fluidService;
+  SoundFontService get soundFontService => widget.soundFontService;
+  I18nService get i18nService => widget.i18nService;
+
+  @override
+  void initState() {
+    super.initState();
+    refreshAndroidNotificationPermission();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () {
+        refreshAndroidNotificationPermission();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
+  }
 
   Future<void> _pickSoundFont(BuildContext context) async {
     final file = await FilePicker.pickFile(
@@ -111,6 +139,7 @@ class SettingsPage extends StatelessWidget {
           fluidService,
           soundFontService,
           i18nService,
+          androidNotificationPermissionNotifier,
         ]),
         builder: (context, _) {
           return ListView(

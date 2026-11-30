@@ -61,6 +61,9 @@ class FluidSynthService extends ChangeNotifier {
   String _audioDriverName = 'auto';
 
   Timer? _progressTimer;
+  bool _isAutoAdvancing = false;
+  int _playRequestId = 0;
+  String? _tempSoundFontPath;
 
   // Getters
   bool get isLibraryLoaded => _isLibraryLoaded;
@@ -329,6 +332,8 @@ class FluidSynthService extends ChangeNotifier {
 
   Future<void> _teardownEngine() async {
     _stopProgressTimer();
+    _isAutoAdvancing = false;
+    _playRequestId++;
     _playbackState = FluidPlaybackState.stopped;
 
     final b = _bindings;
@@ -351,6 +356,7 @@ class FluidSynthService extends ChangeNotifier {
         _loadedSfId = null;
         _loadedSfPath = null;
       }
+      _cleanupTempSoundFont();
 
       _stopAudioDriver();
 
@@ -367,6 +373,65 @@ class FluidSynthService extends ChangeNotifier {
         } catch (_) {}
         _settings = null;
       }
+    }
+  }
+
+  static bool _containsNonAscii(String path) =>
+      path.codeUnits.any((c) => c > 0x7F);
+
+  void _cleanupTempSoundFont() {
+    final tempPath = _tempSoundFontPath;
+    _tempSoundFontPath = null;
+    if (tempPath == null) return;
+    try {
+      final file = File(tempPath);
+      if (file.existsSync()) {
+        file.deleteSync();
+      }
+    } catch (e) {
+      debugPrint('Failed to clean up temp SoundFont ($tempPath): $e');
+    }
+  }
+
+  /// Creates an ASCII-safe temp file for Windows SoundFont loading when 8.3
+  /// short names are unavailable (e.g. exFAT or NTFS with 8dot3name disabled).
+  Future<String?> _prepareAsciiFallbackSoundFont(String filePath) async {
+    if (!Platform.isWindows) return null;
+    final ext = p.extension(filePath);
+    final tempPath = p.join(
+      Directory.systemTemp.path,
+      'synthbox_sf_${filePath.hashCode.toUnsigned(32)}_${DateTime.now().microsecondsSinceEpoch}$ext',
+    );
+
+    // Prefer a zero-copy NTFS hard link first.
+    try {
+      final kernel32 = DynamicLibrary.open('kernel32.dll');
+      final createHardLink = kernel32
+          .lookupFunction<
+            Int32 Function(Pointer<Utf16>, Pointer<Utf16>, Pointer<Void>),
+            int Function(Pointer<Utf16>, Pointer<Utf16>, Pointer<Void>)
+          >('CreateHardLinkW');
+      final linkPtr = tempPath.toNativeUtf16();
+      final existingPtr = filePath.toNativeUtf16();
+      try {
+        if (createHardLink(linkPtr, existingPtr, nullptr) != 0) {
+          return tempPath;
+        }
+      } finally {
+        calloc.free(linkPtr);
+        calloc.free(existingPtr);
+      }
+    } catch (e) {
+      debugPrint('CreateHardLinkW fallback: $e');
+    }
+
+    // Cross-volume or non-NTFS fallback: copy to system temp.
+    try {
+      await File(filePath).copy(tempPath);
+      return tempPath;
+    } catch (e) {
+      debugPrint('SoundFont temp copy fallback failed: $e');
+      return null;
     }
   }
 
@@ -422,11 +487,28 @@ class FluidSynthService extends ChangeNotifier {
       _loadedSfId = null;
       _loadedSfPath = null;
     }
+    _cleanupTempSoundFont();
 
     final nativePath = _toNativePath(filePath);
     final pathPtr = nativePath.toNativeUtf8();
-    final sfId = b.fluidSynthSfLoad(_synth!, pathPtr, 1);
+    int sfId = b.fluidSynthSfLoad(_synth!, pathPtr, 1);
     calloc.free(pathPtr);
+
+    if (sfId < 0 && Platform.isWindows && _containsNonAscii(nativePath)) {
+      final fallbackPath = await _prepareAsciiFallbackSoundFont(filePath);
+      if (fallbackPath != null) {
+        final fallbackPtr = fallbackPath.toNativeUtf8();
+        sfId = b.fluidSynthSfLoad(_synth!, fallbackPtr, 1);
+        calloc.free(fallbackPtr);
+        if (sfId >= 0) {
+          _tempSoundFontPath = fallbackPath;
+        } else {
+          try {
+            File(fallbackPath).deleteSync();
+          } catch (_) {}
+        }
+      }
+    }
 
     if (sfId < 0) {
       debugPrint('fluid_synth_sfload failed for $filePath with code $sfId');
@@ -463,12 +545,14 @@ class FluidSynthService extends ChangeNotifier {
       }
       _loadedSfId = null;
       _loadedSfPath = null;
+      _cleanupTempSoundFont();
       notifyListeners();
     }
   }
 
   /// Start playing a MIDI file
   Future<bool> playMidi(String rawMidiPath) async {
+    final requestId = ++_playRequestId;
     if (_bindings == null || _synth == null || _synth == nullptr) {
       return false;
     }
@@ -478,7 +562,21 @@ class FluidSynthService extends ChangeNotifier {
     if (!await file.exists()) {
       return false;
     }
+    if (requestId != _playRequestId) return false;
 
+    final Uint8List midiBytes;
+    try {
+      midiBytes = await file.readAsBytes();
+    } catch (e) {
+      debugPrint('Error reading MIDI file ($midiPath): $e');
+      return false;
+    }
+    if (requestId != _playRequestId) return false;
+    if (_bindings == null || _synth == null || _synth == nullptr) {
+      return false;
+    }
+
+    final parsedMidiInfo = MidiFileInfo.parseBytes(midiBytes);
     final b = _bindings!;
 
     // Stop and delete previous player if exists
@@ -501,16 +599,35 @@ class FluidSynthService extends ChangeNotifier {
     _player = b.newFluidPlayer(_synth!);
     if (_player == null || _player == nullptr) {
       debugPrint('Failed to create new_fluid_player');
+      _player = null;
+      _stopAudioDriver();
       return false;
     }
 
-    final nativePath = _toNativePath(midiPath);
-    final pathPtr = nativePath.toNativeUtf8();
-    final addRes = b.fluidPlayerAdd(_player!, pathPtr);
-    calloc.free(pathPtr);
+    int addRes;
+    if (b.fluidPlayerAddMem != null && midiBytes.isNotEmpty) {
+      final memPtr = calloc<Uint8>(midiBytes.length);
+      try {
+        memPtr.asTypedList(midiBytes.length).setAll(0, midiBytes);
+        addRes = b.fluidPlayerAddMem!(_player!, memPtr, midiBytes.length);
+      } finally {
+        calloc.free(memPtr);
+      }
+    } else {
+      final nativePath = _toNativePath(midiPath);
+      final pathPtr = nativePath.toNativeUtf8();
+      try {
+        addRes = b.fluidPlayerAdd(_player!, pathPtr);
+      } finally {
+        calloc.free(pathPtr);
+      }
+    }
 
     if (addRes != 0) {
       debugPrint('fluid_player_add returned $addRes');
+      b.deleteFluidPlayer(_player!);
+      _player = null;
+      _stopAudioDriver();
       return false;
     }
 
@@ -520,6 +637,10 @@ class FluidSynthService extends ChangeNotifier {
     final playRes = b.fluidPlayerPlay(_player!);
     if (playRes != 0) {
       debugPrint('fluid_player_play returned $playRes');
+      b.fluidPlayerStop(_player!);
+      b.deleteFluidPlayer(_player!);
+      _player = null;
+      _stopAudioDriver();
       return false;
     }
 
@@ -539,8 +660,8 @@ class FluidSynthService extends ChangeNotifier {
       _shuffleHistory.add(0);
     }
 
-    _midiInfo = await MidiFileInfo.parseFile(midiPath);
-    _division = _midiInfo?.division ?? 480;
+    _midiInfo = parsedMidiInfo;
+    _division = parsedMidiInfo.division;
     try {
       final div = b.fluidPlayerGetDivision(_player!);
       if (div > 0) _division = div;
@@ -595,6 +716,8 @@ class FluidSynthService extends ChangeNotifier {
   /// Stop playback
   void stop() {
     _stopProgressTimer();
+    _isAutoAdvancing = false;
+    _playRequestId++;
     if (_bindings != null) {
       final b = _bindings!;
       if (_player != null && _player != nullptr) {
@@ -805,7 +928,7 @@ class FluidSynthService extends ChangeNotifier {
 
   /// Add a track to playlist to be played next (immediately after current index)
   void addToPlaylistNext(String path) {
-    final existingIdx = _playlist.indexOf(path);
+    final existingIdx = _playlist.indexWhere((item) => p.equals(item, path));
     if (existingIdx == _playlistIndex && existingIdx >= 0) {
       // Currently playing this track already
       return;
@@ -852,16 +975,16 @@ class FluidSynthService extends ChangeNotifier {
     if (oldIndex < 0 || oldIndex >= _playlist.length) return;
     if (newIndex < 0 || newIndex >= _playlist.length) return;
     if (oldIndex == newIndex) return;
-    final currentItem =
-        (_playlistIndex >= 0 && _playlistIndex < _playlist.length)
-        ? _playlist[_playlistIndex]
-        : null;
 
     final item = _playlist.removeAt(oldIndex);
     _playlist.insert(newIndex, item);
 
-    if (currentItem != null) {
-      _playlistIndex = _playlist.indexOf(currentItem);
+    if (_playlistIndex == oldIndex) {
+      _playlistIndex = newIndex;
+    } else if (oldIndex < _playlistIndex && newIndex >= _playlistIndex) {
+      _playlistIndex--;
+    } else if (oldIndex > _playlistIndex && newIndex <= _playlistIndex) {
+      _playlistIndex++;
     }
     notifyListeners();
   }
@@ -948,21 +1071,33 @@ class FluidSynthService extends ChangeNotifier {
         } catch (_) {}
 
         if (status == FluidPlayerStatus.done) {
-          if (_loopMode == LoopMode.single) {
-            if (_currentMidiPath != null) {
-              playMidi(_currentMidiPath!);
-            }
-          } else {
-            playNext(autoAdvance: true).then((hasMore) {
-              if (!hasMore && _playbackState != FluidPlaybackState.playing) {
-                stop();
-              }
-            });
-          }
+          if (_isAutoAdvancing) return;
+          _isAutoAdvancing = true;
+          _stopProgressTimer();
+          unawaited(_handleTrackCompleted());
         }
         progressNotifier.value = _currentTick;
       }
     });
+  }
+
+  Future<void> _handleTrackCompleted() async {
+    try {
+      if (_loopMode == LoopMode.single) {
+        if (_currentMidiPath != null) {
+          await playMidi(_currentMidiPath!);
+        } else {
+          stop();
+        }
+      } else {
+        final hasMore = await playNext(autoAdvance: true);
+        if (!hasMore && _playbackState != FluidPlaybackState.playing) {
+          stop();
+        }
+      }
+    } finally {
+      _isAutoAdvancing = false;
+    }
   }
 
   void _stopProgressTimer() {

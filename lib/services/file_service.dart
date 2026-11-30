@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'audio_handler.dart';
 
 enum FileCategory { directory, midi, soundFont }
 
@@ -54,6 +55,7 @@ class FileService extends ChangeNotifier {
   bool _isLoading = true;
   bool _permissionGranted = true;
   String? _errorMessage;
+  int _scanRequestId = 0;
 
   String? get homeDirectoryPath => _homeDirectoryPath;
   String? get currentDirectoryPath => _currentDirectoryPath;
@@ -208,6 +210,7 @@ class FileService extends ChangeNotifier {
         debugPrint('[SynthBoxPerm] notification=$status - requesting');
         status = await Permission.notification.request();
       }
+      setAndroidNotificationPermissionGranted(status.isGranted);
       debugPrint('[SynthBoxPerm] notification -> $status');
     } catch (e) {
       debugPrint('[SynthBoxPerm] notification request failed: $e');
@@ -216,38 +219,52 @@ class FileService extends ChangeNotifier {
 
   /// Scans the directory, filtering ONLY MIDI and SoundFont files, excluding everything else!
   Future<void> scanCurrentDirectory() async {
-    if (_currentDirectoryPath == null) return;
+    final targetPath = _currentDirectoryPath;
+    if (targetPath == null) return;
+    final scanId = ++_scanRequestId;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
-    if (Platform.isWindows && isDrivesView) {
+    if (Platform.isWindows && targetPath == windowsDrivesPath) {
       try {
-        _currentFiles = await getWindowsDrives();
+        final drives = await getWindowsDrives();
+        if (scanId != _scanRequestId) return;
+        _currentFiles = drives;
       } catch (e) {
+        if (scanId != _scanRequestId) return;
         _errorMessage = 'Error getting drives: $e';
         _currentFiles = [];
       } finally {
-        _isLoading = false;
-        notifyListeners();
+        if (scanId == _scanRequestId) {
+          _isLoading = false;
+          notifyListeners();
+        }
       }
       return;
     }
 
     try {
-      final dir = Directory(_currentDirectoryPath!);
-      if (!await dir.exists()) {
-        _errorMessage = 'Directory does not exist: $_currentDirectoryPath';
+      final dir = Directory(targetPath);
+      final exists = await dir.exists();
+      if (scanId != _scanRequestId) return;
+      if (!exists) {
+        _errorMessage = 'Directory does not exist: $targetPath';
         _currentFiles = [];
-        _isLoading = false;
-        notifyListeners();
         return;
       }
 
-      final entities = await dir.list(followLinks: false).handleError((e) {
-        debugPrint('File scan warning: $e');
-      }).toList();
+      final entities = await dir
+          .list(followLinks: false)
+          .handleError((e) {
+            debugPrint('File scan warning: $e');
+          })
+          .toList();
+      if (scanId != _scanRequestId) return;
+
       final List<DiscoveredFileItem> items = [];
+      final List<({FileSystemEntity entity, String name, FileCategory category})>
+      pendingFiles = [];
 
       for (var entity in entities) {
         final baseName = p.basename(entity.path);
@@ -287,44 +304,48 @@ class FileService extends ChangeNotifier {
 
           // REQUIREMENT: Strictly exclude any file that is NOT midi or soundfont!
           if (midiExtensions.contains(ext)) {
-            int size = 0;
-            DateTime? mod;
-            try {
-              final stat = await entity.stat();
-              size = stat.size;
-              mod = stat.modified;
-            } catch (_) {}
-            items.add(
-              DiscoveredFileItem(
-                entity: entity,
-                path: entity.path,
-                name: baseName,
-                category: FileCategory.midi,
-                sizeInBytes: size,
-                lastModified: mod,
-              ),
-            );
+            pendingFiles.add((
+              entity: entity,
+              name: baseName,
+              category: FileCategory.midi,
+            ));
           } else if (soundFontExtensions.contains(ext)) {
-            int size = 0;
-            DateTime? mod;
-            try {
-              final stat = await entity.stat();
-              size = stat.size;
-              mod = stat.modified;
-            } catch (_) {}
-            items.add(
-              DiscoveredFileItem(
-                entity: entity,
-                path: entity.path,
-                name: baseName,
-                category: FileCategory.soundFont,
-                sizeInBytes: size,
-                lastModified: mod,
-              ),
-            );
+            pendingFiles.add((
+              entity: entity,
+              name: baseName,
+              category: FileCategory.soundFont,
+            ));
           }
           // Any other file format is completely excluded!
         }
+      }
+
+      // Stat candidate files in bounded batches to avoid serial I/O overhead
+      const statBatchSize = 32;
+      for (int i = 0; i < pendingFiles.length; i += statBatchSize) {
+        final end = (i + statBatchSize).clamp(0, pendingFiles.length);
+        final batch = pendingFiles.sublist(i, end);
+        final batchItems = await Future.wait(
+          batch.map((candidate) async {
+            int size = 0;
+            DateTime? mod;
+            try {
+              final stat = await candidate.entity.stat();
+              size = stat.size;
+              mod = stat.modified;
+            } catch (_) {}
+            return DiscoveredFileItem(
+              entity: candidate.entity,
+              path: candidate.entity.path,
+              name: candidate.name,
+              category: candidate.category,
+              sizeInBytes: size,
+              lastModified: mod,
+            );
+          }),
+        );
+        if (scanId != _scanRequestId) return;
+        items.addAll(batchItems);
       }
 
       // Sort: directories first (alphabetical), then files (alphabetical)
@@ -336,11 +357,14 @@ class FileService extends ChangeNotifier {
 
       _currentFiles = items;
     } catch (e) {
+      if (scanId != _scanRequestId) return;
       _errorMessage = 'Error reading directory: $e';
       debugPrint(_errorMessage);
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (scanId == _scanRequestId) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 

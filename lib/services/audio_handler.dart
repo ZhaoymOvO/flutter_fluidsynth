@@ -36,7 +36,51 @@ void _mediaLog(String message) {
 /// drops its notification, and Android 11+ derives the Quick Settings media card
 /// from that notification — so the media controls never appear. Read by the
 /// settings screen to warn the user.
-bool androidNotificationPermissionGranted = true;
+final ValueNotifier<bool> androidNotificationPermissionNotifier =
+    ValueNotifier<bool>(true);
+
+bool get androidNotificationPermissionGranted =>
+    androidNotificationPermissionNotifier.value;
+
+set androidNotificationPermissionGranted(bool granted) {
+  androidNotificationPermissionNotifier.value = granted;
+}
+
+/// Updates [androidNotificationPermissionNotifier] from a permission request
+/// owned elsewhere (such as [FileService]).
+void setAndroidNotificationPermissionGranted(bool granted) {
+  if (androidNotificationPermissionNotifier.value != granted) {
+    androidNotificationPermissionNotifier.value = granted;
+  }
+  _mediaLog('POST_NOTIFICATIONS updated granted=$granted');
+}
+
+/// Queries the current Android notification permission status without showing
+/// any UI, updating [androidNotificationPermissionNotifier].
+Future<bool> refreshAndroidNotificationPermission() async {
+  if (kIsWeb || !Platform.isAndroid) {
+    androidNotificationPermissionNotifier.value = true;
+    return true;
+  }
+
+  try {
+    final status = await Permission.notification.status;
+    final granted = status.isGranted;
+    androidNotificationPermissionNotifier.value = granted;
+    _mediaLog('POST_NOTIFICATIONS status=$status granted=$granted');
+    if (!granted) {
+      _mediaLog(
+        'WARNING: notifications not granted. The Android media card is derived '
+        'from the media notification and will NOT appear until notifications '
+        'are enabled for this app in system settings.',
+      );
+    }
+    return granted;
+  } catch (e) {
+    _mediaLog('POST_NOTIFICATIONS check failed: $e');
+    return androidNotificationPermissionNotifier.value;
+  }
+}
 
 /// Bridges FluidSynthService to the operating system media controls (Windows SMTC,
 /// Android MediaSession & Foreground Service, iOS/macOS Now Playing Info Center).
@@ -386,24 +430,7 @@ class FluidAudioHandler extends BaseAudioHandler with SeekHandler {
 /// `main.dart`. A second requester here made one of the two silently lose, which
 /// left the file browser without storage access on first launch.
 Future<void> _ensureAndroidNotificationPermission() async {
-  if (kIsWeb || !Platform.isAndroid) return;
-
-  try {
-    final status = await Permission.notification.status;
-    androidNotificationPermissionGranted = status.isGranted;
-    _mediaLog(
-      'POST_NOTIFICATIONS status=$status granted=$androidNotificationPermissionGranted',
-    );
-    if (!androidNotificationPermissionGranted) {
-      _mediaLog(
-        'WARNING: notifications not granted. The Android media card is derived '
-        'from the media notification and will NOT appear until notifications '
-        'are enabled for this app in system settings.',
-      );
-    }
-  } catch (e) {
-    _mediaLog('POST_NOTIFICATIONS check failed: $e');
-  }
+  await refreshAndroidNotificationPermission();
 }
 
 /// Initializes the global AudioService across platforms (Android, iOS, macOS, Windows).

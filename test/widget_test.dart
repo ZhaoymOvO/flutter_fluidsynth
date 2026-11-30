@@ -127,6 +127,34 @@ sf_manager_title,已知 SoundFont 清單,已知 SoundFont 列表,Known SoundFont
         }
       },
     );
+
+    test(
+      'scanCurrentDirectory ignores stale results from superseded scans',
+      () async {
+        final tempRoot = await Directory.systemTemp.createTemp('ffs_scan_race_');
+        addTearDown(() => tempRoot.delete(recursive: true));
+
+        final slowDir = await Directory('${tempRoot.path}/slow').create();
+        final fastDir = await Directory('${tempRoot.path}/fast').create();
+
+        // Populate slowDir with many MIDI files so its async stat batches lag behind
+        for (int i = 0; i < 64; i++) {
+          await File('${slowDir.path}/track_$i.mid').writeAsBytes([0x4D, 0x54]);
+        }
+        await File('${fastDir.path}/winner.mid').writeAsBytes([0x4D, 0x54]);
+
+        final fileService = FileService();
+        final slowScan = fileService.navigateTo(slowDir.path);
+        final fastScan = fileService.navigateTo(fastDir.path);
+        await Future.wait([slowScan, fastScan]);
+
+        expect(fileService.currentDirectoryPath, equals(fastDir.path));
+        expect(
+          fileService.currentFiles.map((f) => f.name).toList(),
+          equals(['winner.mid']),
+        );
+      },
+    );
   });
 
   group('FluidSynthLoader & FFI Integration Tests', () {
@@ -252,6 +280,43 @@ sf_manager_title,已知 SoundFont 清單,已知 SoundFont 列表,Known SoundFont
         final totalSecs = info.tickToSeconds(15478);
         expect((totalSecs - 71.0).abs(), lessThan(1.0));
         expect(FluidSynthService.formatDuration(totalSecs), equals('1:10'));
+      },
+    );
+
+    test(
+      'Ignores zero-tempo Set Tempo events and handles System Common/Real-time status bytes',
+      () {
+        final bytes = Uint8List.fromList([
+          // MThd header: format 1, 1 track, division = 480
+          0x4D, 0x54, 0x68, 0x64,
+          0x00, 0x00, 0x00, 0x06,
+          0x00, 0x01,
+          0x00, 0x01,
+          0x01, 0xE0,
+          // MTrk chunk
+          0x4D, 0x54, 0x72, 0x6B,
+          0x00, 0x00, 0x00, 0x20, // 32 bytes
+          // Delta 0: invalid Set Tempo mpq=0 (must be ignored)
+          0x00, 0xFF, 0x51, 0x03, 0x00, 0x00, 0x00,
+          // Delta 0: Note On ch0 (sets running status 0x90)
+          0x00, 0x90, 0x3C, 0x40,
+          // Delta 0: System Real-time Clock (0xF8, 0 bytes, preserves running status)
+          0x00, 0xF8,
+          // Delta 0: Running-status Note On data bytes
+          0x00, 0x3E, 0x40,
+          // Delta 0: Song Position Pointer (0xF2, 2 data bytes, cancels running status)
+          0x00, 0xF2, 0x01, 0x02,
+          // Delta 480 (0x83 0x60): valid Set Tempo 60 BPM = 1,000,000 us (0x0F4240)
+          0x83, 0x60, 0xFF, 0x51, 0x03, 0x0F, 0x42, 0x40,
+          // End of track
+          0x00, 0xFF, 0x2F, 0x00,
+        ]);
+
+        final info = MidiFileInfo.parseBytes(bytes);
+        expect(info.secondsToTick(1.0), equals(480));
+        // At tick 480 (1.0s), tempo switches to 60 BPM (1 beat = 1s = 480 ticks)
+        expect(info.secondsToTick(2.0), equals(960));
+        expect((info.tickToSeconds(960) - 2.0).abs(), lessThan(0.01));
       },
     );
   });
@@ -404,6 +469,30 @@ sf_manager_title,已知 SoundFont 清單,已知 SoundFont 列表,Known SoundFont
         expect(hasNextSingle, isFalse);
         expect(service.playbackState, equals(FluidPlaybackState.stopped));
         expect(service.isAudioDriverActive, isFalse);
+      },
+    );
+
+    test(
+      'addToPlaylistNext matches equivalent paths and reorderPlaylist handles duplicates',
+      () {
+        final service = FluidSynthService();
+        service.setPlaylist([
+          '/path/dup.mid',
+          '/path/other.mid',
+          '/path/dup.mid',
+        ], initialIndex: 2);
+
+        // Equivalent unnormalized path should match existing entry
+        service.addToPlaylistNext('/path/../path/other.mid');
+        expect(
+          service.playlist,
+          equals(['/path/dup.mid', '/path/dup.mid', '/path/other.mid']),
+        );
+        expect(service.playlistIndex, equals(1));
+
+        // Moving index 0 past current index (1) must keep index pointing at the second dup
+        service.reorderPlaylist(0, 2);
+        expect(service.playlistIndex, equals(0));
       },
     );
   });
@@ -776,6 +865,28 @@ sf_manager_title,已知 SoundFont 清單,已知 SoundFont 列表,Known SoundFont
         reason: 'a progress tick must republish PlaybackState',
       );
     });
+
+    test(
+      'setAndroidNotificationPermissionGranted updates flag and notifies listeners',
+      () {
+        final previous = androidNotificationPermissionGranted;
+        addTearDown(() => setAndroidNotificationPermissionGranted(previous));
+
+        var notified = 0;
+        void listener() => notified++;
+        androidNotificationPermissionNotifier.addListener(listener);
+        addTearDown(
+          () => androidNotificationPermissionNotifier.removeListener(listener),
+        );
+
+        setAndroidNotificationPermissionGranted(false);
+        expect(androidNotificationPermissionGranted, isFalse);
+
+        setAndroidNotificationPermissionGranted(true);
+        expect(androidNotificationPermissionGranted, isTrue);
+        expect(notified, greaterThanOrEqualTo(1));
+      },
+    );
   });
 
   group('SettingsPage Responsive Layout Tests', () {
