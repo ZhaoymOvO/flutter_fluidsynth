@@ -3,11 +3,13 @@ import 'dart:ui';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:material_ui/material_ui.dart';
 import 'i18n/i18n_service.dart';
+import 'services/app_messenger.dart';
 import 'services/audio_handler.dart';
 import 'services/file_service.dart';
 import 'services/fluidsynth_service.dart';
 import 'services/soundfont_service.dart';
 import 'ui/home_page.dart';
+import 'ui/lib_error_dialog.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,6 +22,16 @@ void main() async {
 
   final fluidService = FluidSynthService();
   final fileService = FileService();
+
+  fluidService.onSoundFontInaccessible = (path, reason) async {
+    await soundFontService.removeSoundFont(path);
+  };
+  fluidService.onLibraryLoadFailed = (_) {
+    showFluidSynthLoadFailedDialog(
+      fluidService: fluidService,
+      i18nService: i18nService,
+    );
+  };
 
   // Handle OS process termination signals on desktop to ensure clean stop
   if (!Platform.isWindows) {
@@ -73,8 +85,10 @@ void _initServicesAsync(
 
   // Initialize FluidSynth engine & load active SoundFont in background
   await fluidService.initialize();
-  if (soundFontService.activeSoundFontPath != null) {
-    await fluidService.loadSoundFont(soundFontService.activeSoundFontPath!);
+  final activeSf = soundFontService.activeSoundFontPath;
+  if (activeSf != null &&
+      await soundFontService.ensureAccessibleOrRemove(activeSf)) {
+    await fluidService.loadSoundFont(activeSf);
   }
 }
 
@@ -118,6 +132,8 @@ class FluidMidiApp extends StatelessWidget {
                   );
 
               return MaterialApp(
+                scaffoldMessengerKey: appScaffoldMessengerKey,
+                navigatorKey: appNavigatorKey,
                 title: i18nService.t('app_title'),
                 debugShowCheckedModeBanner: false,
                 theme: ThemeData(

@@ -69,16 +69,7 @@ class SoundFontManagerPage extends StatelessWidget {
         final activePath = soundFontService.activeSoundFontPath;
 
         return Scaffold(
-          appBar: AppBar(
-            title: Text(context.tr('sf_manager_title')),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.add),
-                tooltip: context.tr('sf_btn_add_manual'),
-                onPressed: () => _pickSoundFont(context),
-              ),
-            ],
-          ),
+          appBar: AppBar(title: Text(context.tr('sf_manager_title'))),
           body: knownList.isEmpty
               ? Center(
                   child: Padding(
@@ -98,12 +89,6 @@ class SoundFontManagerPage extends StatelessWidget {
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
-                        ),
-                        const SizedBox(height: 24),
-                        FilledButton.icon(
-                          icon: const Icon(Icons.add),
-                          label: Text(context.tr('sf_btn_add_manual')),
-                          onPressed: () => _pickSoundFont(context),
                         ),
                       ],
                     ),
@@ -200,12 +185,14 @@ class SoundFontManagerPage extends StatelessWidget {
                                       context.tr('sf_btn_set_active'),
                                     ),
                                     onPressed: () async {
-                                      await soundFontService.setActiveSoundFont(
-                                        item.path,
-                                      );
-                                      await fluidService.loadSoundFont(
-                                        item.path,
-                                      );
+                                      final ok = await soundFontService
+                                          .setActiveSoundFont(item.path);
+                                      if (!ok) return;
+                                      if (fluidService.isLibraryLoaded) {
+                                        await fluidService.loadSoundFont(
+                                          item.path,
+                                        );
+                                      }
                                       if (ctx.mounted) {
                                         ScaffoldMessenger.of(ctx).showSnackBar(
                                           SnackBar(
@@ -254,10 +241,12 @@ class SoundFontManagerPage extends StatelessWidget {
                             ),
                             onTap: () async {
                               if (!isActive) {
-                                await soundFontService.setActiveSoundFont(
-                                  item.path,
-                                );
-                                await fluidService.loadSoundFont(item.path);
+                                final ok = await soundFontService
+                                    .setActiveSoundFont(item.path);
+                                if (!ok) return;
+                                if (fluidService.isLibraryLoaded) {
+                                  await fluidService.loadSoundFont(item.path);
+                                }
                                 if (ctx.mounted) {
                                   ScaffoldMessenger.of(ctx).showSnackBar(
                                     SnackBar(
@@ -276,13 +265,11 @@ class SoundFontManagerPage extends StatelessWidget {
                     ),
                   ],
                 ),
-          floatingActionButton: knownList.isNotEmpty
-              ? FloatingActionButton.extended(
-                  onPressed: () => _pickSoundFont(context),
-                  icon: const Icon(Icons.add),
-                  label: Text(context.tr('sf_btn_add_manual')),
-                )
-              : null,
+          floatingActionButton: FloatingActionButton(
+            onPressed: () => _pickSoundFont(context),
+            tooltip: context.tr('sf_btn_add_manual'),
+            child: const Icon(Icons.add),
+          ),
         );
       },
     );

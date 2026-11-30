@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../ffi/fluidsynth_bindings.dart';
 import '../ffi/fluidsynth_loader.dart';
+import 'app_messenger.dart';
 import 'midi_parser.dart';
 
 enum FluidPlaybackState { stopped, playing, paused }
@@ -64,6 +65,9 @@ class FluidSynthService extends ChangeNotifier {
   bool _isAutoAdvancing = false;
   int _playRequestId = 0;
   String? _tempSoundFontPath;
+
+  Future<void> Function(String path, String reason)? onSoundFontInaccessible;
+  void Function(String? errorMessage)? onLibraryLoadFailed;
 
   // Getters
   bool get isLibraryLoaded => _isLibraryLoaded;
@@ -179,23 +183,30 @@ class FluidSynthService extends ChangeNotifier {
   /// Sideload a user-provided dynamic library file
   Future<bool> sideloadLibrary(String filePath) async {
     await _teardownEngine();
-    await FluidSynthLoader.saveSideloadedPath(filePath);
 
     final result = await FluidSynthLoader.load(customPath: filePath);
     if (!result.isSuccess) {
       _isLibraryLoaded = false;
       _loadError = result.errorMessage;
       notifyListeners();
+      showErrorToast(result.errorMessage ?? 'FluidSynth load failed');
+      onLibraryLoadFailed?.call(_loadError);
       return false;
     }
 
     _bindings = result.bindings;
     _loadedLibraryPath = result.loadedPath;
     _libraryVersion = result.version;
-    _isLibraryLoaded = true;
     _loadError = null;
 
     final initOk = _initEngine();
+    if (initOk) {
+      _isLibraryLoaded = true;
+      await FluidSynthLoader.saveSideloadedPath(filePath);
+    } else {
+      _isLibraryLoaded = false;
+      onLibraryLoadFailed?.call(_loadError);
+    }
     notifyListeners();
     return initOk;
   }
@@ -207,12 +218,23 @@ class FluidSynthService extends ChangeNotifier {
     await _loadLibraryAndInitEngine();
   }
 
+  /// Reset in-memory engine settings to defaults and reinitialize
+  Future<void> resetAllSettings() async {
+    _audioDriverName = 'auto';
+    _volume = 0.7;
+    await _teardownEngine();
+    await _loadLibraryAndInitEngine();
+    notifyListeners();
+  }
+
   /// Change audio driver
   Future<void> setAudioDriver(String driverName) async {
     if (_audioDriverName == driverName) return;
     _audioDriverName = driverName;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefAudioDriverKey, driverName);
+    await runPrefWrite(
+      (prefs) => prefs.setString(_prefAudioDriverKey, driverName),
+      'audioDriver',
+    );
 
     if (_isLibraryLoaded) {
       // Re-init audio driver and synth with new driver setting
@@ -232,17 +254,22 @@ class FluidSynthService extends ChangeNotifier {
       _isLibraryLoaded = false;
       _loadError = result.errorMessage;
       notifyListeners();
+      showErrorToast(result.errorMessage ?? 'FluidSynth load failed');
+      onLibraryLoadFailed?.call(_loadError);
       return;
     }
 
     _bindings = result.bindings;
     _loadedLibraryPath = result.loadedPath;
     _libraryVersion = result.version;
-    _isLibraryLoaded = true;
     _loadError = null;
 
-    _initEngine();
+    final initOk = _initEngine();
+    _isLibraryLoaded = initOk;
     notifyListeners();
+    if (!initOk) {
+      onLibraryLoadFailed?.call(_loadError);
+    }
   }
 
   bool _initEngine() {
@@ -252,7 +279,9 @@ class FluidSynthService extends ChangeNotifier {
       final b = _bindings!;
       _settings = b.newFluidSettings();
       if (_settings == null || _settings == nullptr) {
-        _loadError = 'Failed to allocate fluid_settings';
+        _loadError =
+            'Failed to allocate fluid_settings (new_fluid_settings returned null; out of memory or invalid library $_loadedLibraryPath).';
+        showErrorToast(_loadError!);
         return false;
       }
 
@@ -260,24 +289,44 @@ class FluidSynthService extends ChangeNotifier {
       if (_audioDriverName != 'auto') {
         final driverKey = 'audio.driver'.toNativeUtf8();
         final driverVal = _audioDriverName.toNativeUtf8();
-        b.fluidSettingsSetStr(_settings!, driverKey, driverVal);
+        final rc = b.fluidSettingsSetStr(_settings!, driverKey, driverVal);
         calloc.free(driverKey);
         calloc.free(driverVal);
+        if (rc != 0) {
+          showErrorToast(
+            'FluidSynth setting failed: audio.driver="$_audioDriverName" returned code $rc. '
+            'This driver may not be compiled into or supported by $_loadedLibraryPath.',
+          );
+        }
       }
 
       // Configure sample rate & polyphony
       final srKey = 'synth.sample-rate'.toNativeUtf8();
-      b.fluidSettingsSetNum(_settings!, srKey, 44100.0);
+      final srRc = b.fluidSettingsSetNum(_settings!, srKey, 44100.0);
       calloc.free(srKey);
+      if (srRc != 0) {
+        showErrorToast(
+          'FluidSynth setting failed: synth.sample-rate=44100.0 returned code $srRc '
+          '(library=$_loadedLibraryPath).',
+        );
+      }
 
       final polyKey = 'synth.polyphony'.toNativeUtf8();
-      b.fluidSettingsSetInt(_settings!, polyKey, 256);
+      final polyRc = b.fluidSettingsSetInt(_settings!, polyKey, 256);
       calloc.free(polyKey);
+      if (polyRc != 0) {
+        showErrorToast(
+          'FluidSynth setting failed: synth.polyphony=256 returned code $polyRc '
+          '(library=$_loadedLibraryPath).',
+        );
+      }
 
       // Create synth
       _synth = b.newFluidSynth(_settings!);
       if (_synth == null || _synth == nullptr) {
-        _loadError = 'Failed to create fluid_synth';
+        _loadError =
+            'Failed to create fluid_synth (new_fluid_synth returned null with audioDriver=$_audioDriverName, library=$_loadedLibraryPath).';
+        showErrorToast(_loadError!);
         return false;
       }
 
@@ -290,6 +339,7 @@ class FluidSynthService extends ChangeNotifier {
     } catch (e) {
       _loadError = 'Exception initializing FluidSynth engine: $e';
       debugPrint(_loadError);
+      showErrorToast(_loadError!);
       return false;
     }
   }
@@ -471,7 +521,22 @@ class FluidSynthService extends ChangeNotifier {
 
     final filePath = p.normalize(rawFilePath);
     final file = File(filePath);
-    if (!await file.exists()) {
+    String? accessError;
+    try {
+      if (!await file.exists()) {
+        accessError = 'File does not exist at path: $filePath';
+      } else {
+        final raf = await file.open(mode: FileMode.read);
+        await raf.close();
+      }
+    } catch (e) {
+      accessError = 'Failed to open file for reading ($filePath): ${e.runtimeType}: $e';
+    }
+    if (accessError != null) {
+      showErrorToast(
+        'Cannot access SoundFont "${p.basename(filePath)}", removed from list.\nReason: $accessError',
+      );
+      await onSoundFontInaccessible?.call(filePath, accessError);
       return false;
     }
 
@@ -1015,11 +1080,10 @@ class FluidSynthService extends ChangeNotifier {
       _bindings!.fluidSynthSetGain(_synth!, currentGain);
     }
     notifyListeners();
-    SharedPreferences.getInstance()
-        .then((prefs) {
-          prefs.setDouble(_prefVolumeKey, _volume);
-        })
-        .catchError((_) {});
+    runPrefWrite(
+      (prefs) => prefs.setDouble(_prefVolumeKey, _volume),
+      'volume',
+    );
   }
 
   /// Test sound: Plays a middle C (60) note with velocity 100 for 400ms

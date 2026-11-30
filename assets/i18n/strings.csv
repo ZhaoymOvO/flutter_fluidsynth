@@ -82,3 +82,13 @@ settings_section_i18n,語言與本地化適配,语言与本地化适配,Language
 settings_language_label,介面語言,界面语言,Interface Language,インターフェース言語
 settings_i18n_show_keys,本地化適配模式：直接顯示控件名稱,本地化适配模式：直接显示控件名称,Adaptation Mode: Show Control Names Directly,適応モード：コントロール名を直接表示
 settings_i18n_show_keys_desc,開啟後介面將直接顯示 CSV 中的 control_name，方便對照與調試,开启后界面将直接显示 CSV 中的 control_name，方便对照与调试,Displays CSV control_name in UI to facilitate verification and mapping,UIにCSVのcontrol_nameを表示し、翻訳や調整を容易にします
+settings_clear_config_btn,清空設定檔,清空配置文件,Clear Settings,設定を初期化
+settings_clear_config_confirm_msg,確定要清空所有設定並恢復預設值嗎？,确定要清空所有设置并恢复默认值吗？,Are you sure you want to clear all settings and restore defaults?,すべての設定を初期化してデフォルトに戻しますか？
+settings_clear_config_success,已清空所有設定並恢復預設值,已清空所有设置并恢复默认值,All settings cleared and restored to defaults,すべての設定を初期化しました
+sf_inaccessible_removed,無法訪問 SoundFont 檔案（可能已刪除或無權限），已從清單移除,无法访问 SoundFont 文件（可能已删除或无权限），已从列表移除,"Cannot access SoundFont file (deleted or permission denied); removed from list.",SoundFontファイルにアクセスできません（削除されたか権限がありません）。リストから削除しました
+
+lib_load_failed_dialog_title,FluidSynth 庫載入失敗,FluidSynth 库加载失败,FluidSynth Load Failed,FluidSynth 読み込み失敗
+lib_load_failed_dialog_msg,目前配置的FluidSynth庫載入失敗\n對於Linux和macOS，需要使用系統包管理器/Homebrew手動安裝FluidSynth,目前配置的FluidSynth库加载失败\n对于Linux和macOS，需要使用系统包管理器/Homebrew手动安装FluidSynth,"The currently configured FluidSynth library failed to load.\nFor Linux and macOS, please install FluidSynth manually using your system package manager or Homebrew.",現在設定されているFluidSynthライブラリの読み込みに失敗しました\nLinuxおよびmacOSでは、システムパッケージマネージャーまたはHomebrewでFluidSynthを手動インストールしてください
+lib_load_failed_btn_default,恢復默認,恢复默认,Restore Default,デフォルトに戻す
+lib_load_failed_btn_manual,手動指定,手动指定,Select Manually,手動で指定
+lib_load_failed_btn_exit,退出app,退出应用,Exit App,アプリを終了

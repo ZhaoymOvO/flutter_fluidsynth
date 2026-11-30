@@ -263,7 +263,8 @@ class _FileBrowserViewState extends State<FileBrowserView> {
       if (!widget.fluidService.hasLoadedSoundFont) {
         // Try auto-loading active SoundFont from service if exists
         final activeSf = widget.soundFontService.activeSoundFontPath;
-        if (activeSf != null) {
+        if (activeSf != null &&
+            await widget.soundFontService.ensureAccessibleOrRemove(activeSf)) {
           final loaded = await widget.fluidService.loadSoundFont(activeSf);
           if (!loaded) {
             if (context.mounted) {
@@ -272,7 +273,9 @@ class _FileBrowserViewState extends State<FileBrowserView> {
             return;
           }
         } else {
-          _showNoSoundFontDialog(context);
+          if (context.mounted) {
+            _showNoSoundFontDialog(context);
+          }
           return;
         }
       }

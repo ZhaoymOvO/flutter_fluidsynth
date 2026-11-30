@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'app_messenger.dart';
 
 class SoundFontItem {
   final String path;
@@ -97,16 +98,56 @@ class SoundFontService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Checks if the SoundFont file exists and can be opened for reading.
+  /// Returns null if accessible, or a descriptive error string otherwise.
+  Future<String?> checkSoundFontAccess(String rawFilePath) async {
+    final filePath = p.normalize(rawFilePath);
+    final file = File(filePath);
+    try {
+      if (!await file.exists()) {
+        return 'File does not exist at path: $filePath';
+      }
+      final raf = await file.open(mode: FileMode.read);
+      await raf.close();
+      return null;
+    } catch (e) {
+      return 'Failed to open file for reading ($filePath): ${e.runtimeType}: $e';
+    }
+  }
+
+  /// Verifies SoundFont accessibility; on failure shows a toast, removes it
+  /// from the list, and returns false.
+  Future<bool> ensureAccessibleOrRemove(String rawFilePath) async {
+    final err = await checkSoundFontAccess(rawFilePath);
+    if (err != null) {
+      showErrorToast(
+        'Cannot access SoundFont "${p.basename(rawFilePath)}", removed from list.\nReason: $err',
+      );
+      await removeSoundFont(rawFilePath);
+      return false;
+    }
+    return true;
+  }
+
   /// Adds a SoundFont to the known list (if not already present) and sets it as active
   Future<bool> addAndActivateSoundFont(String rawFilePath) async {
     final filePath = p.normalize(rawFilePath);
-    final file = File(filePath);
-    if (!await file.exists()) {
+    if (!await ensureAccessibleOrRemove(filePath)) {
       return false;
     }
 
+    final file = File(filePath);
     final filename = p.basename(filePath);
-    final size = await file.length();
+    final int size;
+    try {
+      size = await file.length();
+    } catch (e) {
+      showErrorToast(
+        'Cannot read SoundFont "$filename" metadata ($filePath): ${e.runtimeType}: $e',
+      );
+      await removeSoundFont(filePath);
+      return false;
+    }
 
     // Check if already in list
     final existingIndex = _knownSoundFonts.indexWhere(
@@ -135,16 +176,22 @@ class SoundFontService extends ChangeNotifier {
   }
 
   /// Sets an existing SoundFont as active
-  Future<void> setActiveSoundFont(String rawFilePath) async {
+  Future<bool> setActiveSoundFont(String rawFilePath) async {
     final filePath = p.normalize(rawFilePath);
+    if (!await ensureAccessibleOrRemove(filePath)) {
+      return false;
+    }
     if (_activeSoundFontPath != null &&
         p.equals(_activeSoundFontPath!, filePath)) {
-      return;
+      return true;
     }
     _activeSoundFontPath = filePath;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefActiveSoundFontKey, filePath);
+    await runPrefWrite(
+      (prefs) => prefs.setString(_prefActiveSoundFontKey, filePath),
+      'activeSoundFont',
+    );
     notifyListeners();
+    return true;
   }
 
   /// Removes a SoundFont from the known list
@@ -161,14 +208,38 @@ class SoundFontService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Reset in-memory SoundFont state to defaults
+  void resetToDefaults() {
+    _knownSoundFonts.clear();
+    _activeSoundFontPath = null;
+    notifyListeners();
+  }
+
   Future<void> _saveToPrefs() async {
-    final prefs = await SharedPreferences.getInstance();
-    final jsonList = _knownSoundFonts.map((e) => e.toJson()).toList();
-    await prefs.setString(_prefKnownListKey, jsonEncode(jsonList));
+    String encodedList;
+    try {
+      final jsonList = _knownSoundFonts.map((e) => e.toJson()).toList();
+      encodedList = jsonEncode(jsonList);
+    } catch (e) {
+      showErrorToast('Failed to serialize SoundFont list: $e');
+      return;
+    }
+
+    await runPrefWrite(
+      (prefs) => prefs.setString(_prefKnownListKey, encodedList),
+      'knownSoundFonts',
+    );
     if (_activeSoundFontPath != null) {
-      await prefs.setString(_prefActiveSoundFontKey, _activeSoundFontPath!);
+      await runPrefWrite(
+        (prefs) =>
+            prefs.setString(_prefActiveSoundFontKey, _activeSoundFontPath!),
+        'activeSoundFont',
+      );
     } else {
-      await prefs.remove(_prefActiveSoundFontKey);
+      await runPrefWrite(
+        (prefs) => prefs.remove(_prefActiveSoundFontKey),
+        'activeSoundFont',
+      );
     }
   }
 }

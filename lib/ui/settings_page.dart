@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 import '../i18n/i18n_service.dart';
+import '../services/app_messenger.dart';
 import '../services/audio_handler.dart';
 import '../services/fluidsynth_service.dart';
 import '../services/soundfont_service.dart';
@@ -27,6 +28,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   late final AppLifecycleListener _lifecycleListener;
+  double? _draggingVolume;
 
   FluidSynthService get fluidService => widget.fluidService;
   SoundFontService get soundFontService => widget.soundFontService;
@@ -125,6 +127,39 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _confirmClearSettings(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.warning_amber_rounded),
+        title: Text(context.tr('settings_clear_config_btn')),
+        content: Text(context.tr('settings_clear_config_confirm_msg')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(context.tr('common_cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(context.tr('common_ok')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final ok = await runPrefWrite(
+      (prefs) => prefs.clear(),
+      'clear_all_settings',
+    );
+    i18nService.resetToDefaults();
+    soundFontService.resetToDefaults();
+    await fluidService.resetAllSettings();
+    if (ok) {
+      showInfoToast(i18nService.t('settings_clear_config_success'));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -142,6 +177,7 @@ class _SettingsPageState extends State<SettingsPage> {
           androidNotificationPermissionNotifier,
         ]),
         builder: (context, _) {
+          final displayVolume = _draggingVolume ?? fluidService.volume;
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -318,9 +354,18 @@ class _SettingsPageState extends State<SettingsPage> {
                               .toList(),
                           onChanged: (newPath) async {
                             if (newPath != null) {
-                              await soundFontService.setActiveSoundFont(
-                                newPath,
-                              );
+                              final ok = await soundFontService
+                                  .setActiveSoundFont(newPath);
+                              if (!ok) {
+                                if (fluidService.loadedSfPath != null &&
+                                    p.equals(
+                                      fluidService.loadedSfPath!,
+                                      newPath,
+                                    )) {
+                                  await fluidService.unloadSoundFont();
+                                }
+                                return;
+                              }
                               if (fluidService.isLibraryLoaded) {
                                 await fluidService.loadSoundFont(newPath);
                               }
@@ -432,9 +477,9 @@ class _SettingsPageState extends State<SettingsPage> {
                       Row(
                         children: [
                           Icon(
-                            fluidService.volume > 0.5
+                            displayVolume > 0.5
                                 ? Icons.volume_up
-                                : (fluidService.volume > 0
+                                : (displayVolume > 0
                                       ? Icons.volume_down
                                       : Icons.volume_mute),
                           ),
@@ -446,7 +491,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                           ),
                           Text(
-                            '${(fluidService.volume * 100).round()}%',
+                            '${(displayVolume * 100).round()}%',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                               fontWeight: FontWeight.bold,
@@ -455,12 +500,20 @@ class _SettingsPageState extends State<SettingsPage> {
                         ],
                       ),
                       Slider(
-                        value: fluidService.volume,
+                        value: displayVolume,
                         min: 0.0,
                         max: 1.0,
                         divisions: 20,
-                        label: '${(fluidService.volume * 100).round()}%',
+                        label: '${(displayVolume * 100).round()}%',
                         onChanged: (val) {
+                          setState(() {
+                            _draggingVolume = val;
+                          });
+                        },
+                        onChangeEnd: (val) {
+                          setState(() {
+                            _draggingVolume = null;
+                          });
                           fluidService.setVolume(val);
                         },
                       ),
@@ -586,6 +639,23 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               ),
+
+              const SizedBox(height: 24),
+
+              // Section 4: Clear Settings
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: theme.colorScheme.error,
+                    side: BorderSide(color: theme.colorScheme.error),
+                  ),
+                  icon: const Icon(Icons.delete_forever_outlined),
+                  label: Text(context.tr('settings_clear_config_btn')),
+                  onPressed: () => _confirmClearSettings(context),
+                ),
+              ),
+              const SizedBox(height: 24),
             ],
           );
         },

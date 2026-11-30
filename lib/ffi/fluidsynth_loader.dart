@@ -4,6 +4,7 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/app_messenger.dart';
 import 'fluidsynth_bindings.dart';
 
 class FluidSynthLoadResult {
@@ -37,15 +38,19 @@ class FluidSynthLoader {
   }
 
   /// Save the sideloaded library path
-  static Future<void> saveSideloadedPath(String path) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(prefSideloadPathKey, path);
+  static Future<bool> saveSideloadedPath(String path) {
+    return runPrefWrite(
+      (prefs) => prefs.setString(prefSideloadPathKey, path),
+      'sideloadPath',
+    );
   }
 
   /// Clear the sideloaded library path
-  static Future<void> clearSideloadedPath() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(prefSideloadPathKey);
+  static Future<bool> clearSideloadedPath() {
+    return runPrefWrite(
+      (prefs) => prefs.remove(prefSideloadPathKey),
+      'clearSideloadPath',
+    );
   }
 
   static void _setupWindowsDllDirectory(String path) {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:csv/csv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/app_messenger.dart';
 
 /// Localization service that parses a single CSV file.
 ///
@@ -101,7 +102,7 @@ class I18nService extends ChangeNotifier {
       final langMap = <String, String>{};
       for (int i = 1; i < row.length && i < header.length; i++) {
         final langCode = header[i];
-        final val = row[i].toString().trim();
+        final val = row[i].toString().trim().replaceAll(r'\n', '\n');
         langMap[langCode] = val;
       }
 
@@ -112,16 +113,27 @@ class I18nService extends ChangeNotifier {
   /// Set the user's preferred language
   Future<void> setLanguage(String langCode) async {
     _currentLanguage = langCode;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefLanguageKey, langCode);
+    await runPrefWrite(
+      (prefs) => prefs.setString(_prefLanguageKey, langCode),
+      'language',
+    );
     notifyListeners();
   }
 
   /// Toggle or set the "Localization Adaptation Mode: Show Control Names Directly"
   Future<void> setShowControlNames(bool show) async {
     _showControlNames = show;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_prefShowControlNamesKey, show);
+    await runPrefWrite(
+      (prefs) => prefs.setBool(_prefShowControlNamesKey, show),
+      'showControlNames',
+    );
+    notifyListeners();
+  }
+
+  /// Reset in-memory i18n settings to defaults
+  void resetToDefaults() {
+    _currentLanguage = 'auto';
+    _showControlNames = false;
     notifyListeners();
   }
 
