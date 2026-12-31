@@ -82,6 +82,14 @@ Run all commands from the project root directory.
 ### 5. Linux (Linux only)
 
 ```bash
-# Build release Linux bundle and package into .tar.gz
+# Build release Linux bundle and package into .tar.gz (default)
 ./scripts/build_linux.sh
+
+# Build both .tar.gz and .AppImage
+./scripts/build_linux.sh --appimage
+
+# Build .AppImage only
+./scripts/build_linux.sh --appimage-only
 ```
+
+> Note: AppImage generation uses `appimagetool` from `PATH` (or `APPIMAGETOOL` env var) and automatically downloads it into `.dart_tool/` if not found.
