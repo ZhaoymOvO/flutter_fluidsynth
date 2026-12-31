@@ -139,7 +139,7 @@ class FluidMidiApp extends StatelessWidget {
                 theme: ThemeData(
                   useMaterial3: true,
                   colorScheme: lightColorScheme,
-                  fontFamily: 'GoogleSans',
+                  fontFamily: 'GeourceSans',
                   fontFamilyFallback: fontFallbacks,
                   cardTheme: const CardThemeData(elevation: 0),
                   snackBarTheme: const SnackBarThemeData(
@@ -152,7 +152,7 @@ class FluidMidiApp extends StatelessWidget {
                 darkTheme: ThemeData(
                   useMaterial3: true,
                   colorScheme: darkColorScheme,
-                  fontFamily: 'GoogleSans',
+                  fontFamily: 'GeourceSans',
                   fontFamilyFallback: fontFallbacks,
                   cardTheme: const CardThemeData(elevation: 0),
                   snackBarTheme: const SnackBarThemeData(
@@ -193,7 +193,6 @@ List<String> _getFontFamilyFallback(String languageCode) {
 
   if (isJapanese) {
     return const [
-      'MiSans',
       'Hiragino Sans',
       'Hiragino Kaku Gothic ProN',
       'Yu Gothic',
@@ -208,7 +207,6 @@ List<String> _getFontFamilyFallback(String languageCode) {
 
   if (isHant) {
     return const [
-      'MiSans',
       'PingFang TC',
       'PingFang HK',
       'Microsoft JhengHei',
@@ -224,7 +222,6 @@ List<String> _getFontFamilyFallback(String languageCode) {
 
   // Simplified Chinese & general fallback
   return const [
-    'MiSans',
     'PingFang SC',
     'Microsoft YaHei',
     'Noto Sans CJK SC',

@@ -1259,7 +1259,7 @@ settings_language_label,介面語言,界面语言,Interface Language,言語
 
   group('Typography & Font Fallback Tests', () {
     testWidgets(
-      'FluidMidiApp applies GoogleSans as fontFamily with MiSans and system fonts as fallback',
+      'FluidMidiApp applies GeourceSans as fontFamily with system fonts as fallback',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final i18n = I18nService();
@@ -1287,11 +1287,7 @@ app_title,SynthBox,SynthBox,SynthBox,SynthBox
         );
         expect(
           materialApp.theme?.textTheme.bodyMedium?.fontFamily,
-          equals('GoogleSans'),
-        );
-        expect(
-          materialApp.theme?.textTheme.bodyMedium?.fontFamilyFallback?.first,
-          equals('MiSans'),
+          equals('GeourceSans'),
         );
         expect(
           materialApp.theme?.textTheme.bodyMedium?.fontFamilyFallback,
@@ -1307,20 +1303,11 @@ app_title,SynthBox,SynthBox,SynthBox,SynthBox
         );
         expect(
           materialAppZhCn.theme?.textTheme.bodyMedium?.fontFamily,
-          equals('GoogleSans'),
+          equals('GeourceSans'),
         );
         expect(
           materialAppZhCn.theme?.textTheme.bodyMedium?.fontFamilyFallback,
           contains('PingFang SC'),
-        );
-        expect(
-          materialAppZhCn
-              .theme
-              ?.textTheme
-              .bodyMedium
-              ?.fontFamilyFallback
-              ?.first,
-          equals('MiSans'),
         );
       },
     );

@@ -46,3 +46,6 @@ app.*.map.json
 
 # FluidSynth archives
 fluidsynth-*.zip
+
+# backup file
+*.bak

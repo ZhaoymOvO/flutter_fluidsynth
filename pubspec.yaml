@@ -78,9 +78,11 @@ flutter:
   # https://flutter.dev/to/asset-from-package
 
   fonts:
-    - family: GoogleSans
+    - family: GeourceSans
       fonts:
-        - asset: assets/fonts/GoogleSansVF.ttf
-    - family: MiSans
-      fonts:
-        - asset: assets/fonts/MiSans VF.ttf
+        - asset: assets/fonts/GeourceSansCHT-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/GeourceSansCHT-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/GeourceSansCHT-Bold.ttf
+          weight: 700
