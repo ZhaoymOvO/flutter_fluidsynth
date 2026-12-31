@@ -77,9 +77,12 @@ class FluidSynthService extends ChangeNotifier {
 
   int? get loadedSfId => _loadedSfId;
   String? get loadedSfPath => _loadedSfPath;
+  String? get effectiveSoundFontPath => _tempSoundFontPath ?? _loadedSfPath;
   String? get loadedSfName =>
       _loadedSfPath != null ? p.basename(_loadedSfPath!) : null;
   bool get hasLoadedSoundFont => _loadedSfId != null && _loadedSfId! >= 0;
+  bool get supportsFileRenderer =>
+      _isLibraryLoaded && (_bindings?.supportsFileRenderer ?? false);
 
   String? get currentMidiPath => _currentMidiPath;
   String? get currentMidiTitle => _currentMidiTitle;

@@ -92,3 +92,17 @@ lib_load_failed_dialog_msg,目前配置的FluidSynth庫載入失敗\n對於Linux
 lib_load_failed_btn_default,恢復默認,恢复默认,Restore Default,デフォルトに戻す
 lib_load_failed_btn_manual,手動指定,手动指定,Select Manually,手動で指定
 lib_load_failed_btn_exit,退出app,退出应用,Exit App,アプリを終了
+
+home_btn_export_audio,導出音訊檔,导出音频文件,Export Audio,音声を書き出し
+player_btn_export,導出音訊檔,导出音频文件,Export Audio,音声を書き出し
+export_dialog_title,導出音訊檔,导出音频文件,Export Audio,音声を書き出し
+export_format_label,輸出格式,输出格式,Output Format,出力形式
+export_format_flac_desc,無損壓縮，音質完整保留,无损压缩，音质完整保留,Lossless compression with full audio fidelity,可逆圧縮で高音質を保持
+export_format_ogg_desc,有損壓縮，檔案體積小巧,有损压缩，文件体积小巧,Lossy compression with smaller file size,非可逆圧縮で軽量なファイルサイズ
+export_btn_start,開始導出,开始导出,Export,書き出す
+export_progress_rendering,正在渲染音訊...,正在渲染音频...,Rendering audio...,音声をレンダリング中...
+export_progress_saving,正在儲存檔案...,正在保存文件...,Saving file...,ファイルを保存中...
+export_success,音訊導出成功,音频导出成功,Audio exported successfully,音声の書き出しが完了しました
+export_failed,音訊導出失敗,音频导出失败,Failed to export audio,音声の書き出しに失敗しました
+export_no_soundfont,請先載入 SoundFont 音色庫再導出音訊,请先加载 SoundFont 音色库再导出音频,Please load a SoundFont before exporting audio,書き出す前にサウンドフォントを読み込んでください
+export_not_supported,目前載入的 FluidSynth 動態庫不支援離線渲染導出,当前加载的 FluidSynth 动态库不支持离线渲染导出,The loaded FluidSynth library does not support offline file rendering,現在の FluidSynth ライブラリはファイル書き出しに対応していません

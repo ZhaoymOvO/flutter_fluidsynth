@@ -12,6 +12,8 @@ final class FluidPlayer extends Opaque {}
 
 final class FluidSFont extends Opaque {}
 
+final class FluidFileRenderer extends Opaque {}
+
 // Player status enum matching fluidsynth/midi.h
 abstract class FluidPlayerStatus {
   static const int ready = 0;
@@ -72,6 +74,21 @@ class FluidSynthBindings {
   late final int Function(Pointer<FluidPlayer>) fluidPlayerGetBpm;
   late final int Function(Pointer<FluidPlayer>) fluidPlayerGetDivision;
   late final int Function(Pointer<FluidPlayer>) fluidPlayerGetMidiTempo;
+
+  // File Renderer (offline rendering)
+  late final Pointer<FluidFileRenderer> Function(Pointer<FluidSynth>)?
+  newFluidFileRenderer;
+  late final void Function(Pointer<FluidFileRenderer>)?
+  deleteFluidFileRenderer;
+  late final int Function(Pointer<FluidFileRenderer>)?
+  fluidFileRendererProcessBlock;
+  late final int Function(Pointer<FluidFileRenderer>, double)?
+  fluidFileSetEncodingQuality;
+
+  bool get supportsFileRenderer =>
+      newFluidFileRenderer != null &&
+      deleteFluidFileRenderer != null &&
+      fluidFileRendererProcessBlock != null;
 
   // Version
   late final Pointer<Utf8> Function() fluidVersionStr;
@@ -300,6 +317,41 @@ class FluidSynthBindings {
           .asFunction();
     } catch (_) {
       fluidPlayerGetMidiTempo = (p) => 500000;
+    }
+
+    // File Renderer
+    try {
+      newFluidFileRenderer = lib
+          .lookup<
+            NativeFunction<
+              Pointer<FluidFileRenderer> Function(Pointer<FluidSynth>)
+            >
+          >('new_fluid_file_renderer')
+          .asFunction();
+      deleteFluidFileRenderer = lib
+          .lookup<NativeFunction<Void Function(Pointer<FluidFileRenderer>)>>(
+            'delete_fluid_file_renderer',
+          )
+          .asFunction();
+      fluidFileRendererProcessBlock = lib
+          .lookup<NativeFunction<Int32 Function(Pointer<FluidFileRenderer>)>>(
+            'fluid_file_renderer_process_block',
+          )
+          .asFunction();
+    } catch (_) {
+      newFluidFileRenderer = null;
+      deleteFluidFileRenderer = null;
+      fluidFileRendererProcessBlock = null;
+    }
+
+    try {
+      fluidFileSetEncodingQuality = lib
+          .lookup<
+            NativeFunction<Int32 Function(Pointer<FluidFileRenderer>, Double)>
+          >('fluid_file_set_encoding_quality')
+          .asFunction();
+    } catch (_) {
+      fluidFileSetEncodingQuality = null;
     }
 
     // Version

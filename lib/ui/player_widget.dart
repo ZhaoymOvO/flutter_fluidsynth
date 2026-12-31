@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../i18n/i18n_service.dart';
 import '../services/fluidsynth_service.dart';
 import '../services/soundfont_service.dart';
+import 'export_audio_dialog.dart';
 import 'playlist_sheet.dart';
 
 class PlayerWidget extends StatelessWidget {
@@ -184,6 +185,24 @@ class PlayerWidget extends StatelessWidget {
               ),
             ],
           ),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: context.tr('player_btn_export'),
+          visualDensity: VisualDensity.compact,
+          icon: Icon(
+            Icons.save_alt_rounded,
+            color: hasTrack && fluidService.currentMidiPath != null
+                ? theme.colorScheme.primary
+                : theme.disabledColor,
+          ),
+          onPressed: hasTrack && fluidService.currentMidiPath != null
+              ? () => ExportAudioDialog.show(
+                  context,
+                  fluidService,
+                  midiPath: fluidService.currentMidiPath!,
+                )
+              : null,
         ),
       ],
     );

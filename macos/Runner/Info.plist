@@ -28,5 +28,11 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>SynthBox needs access to your Desktop folder to browse and save MIDI, SoundFont, and exported audio files.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>SynthBox needs access to your Documents folder to browse and save MIDI, SoundFont, and exported audio files.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>SynthBox needs access to your Downloads folder to browse and save MIDI, SoundFont, and exported audio files.</string>
 </dict>
 </plist>

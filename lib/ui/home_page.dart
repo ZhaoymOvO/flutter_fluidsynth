@@ -8,6 +8,7 @@ import '../i18n/i18n_service.dart';
 import '../services/file_service.dart';
 import '../services/fluidsynth_service.dart';
 import '../services/soundfont_service.dart';
+import 'export_audio_dialog.dart';
 import 'player_widget.dart';
 import 'settings_page.dart';
 
@@ -825,26 +826,55 @@ class _FileBrowserViewState extends State<FileBrowserView> {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        trailing: IconButton.filledTonal(
-          tooltip: context.tr('home_btn_add_next'),
-          icon: const Icon(Icons.playlist_add_rounded, size: 20),
+        trailing: PopupMenuButton<String>(
+          icon: const Icon(Icons.more_vert_rounded),
           style: IconButton.styleFrom(
             visualDensity: VisualDensity.compact,
             padding: const EdgeInsets.all(6),
           ),
-          onPressed: () {
-            widget.fluidService.addToPlaylistNext(item.path);
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  '${context.tr('home_toast_added_next')}: ${item.name}',
+          onSelected: (value) {
+            if (value == 'add_next') {
+              widget.fluidService.addToPlaylistNext(item.path);
+              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    '${context.tr('home_toast_added_next')}: ${item.name}',
+                  ),
+                  duration: const Duration(seconds: 2),
+                  behavior: SnackBarBehavior.floating,
                 ),
-                duration: const Duration(seconds: 2),
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
+              );
+            } else if (value == 'export') {
+              ExportAudioDialog.show(
+                context,
+                widget.fluidService,
+                midiPath: item.path,
+              );
+            }
           },
+          itemBuilder: (context) => [
+            PopupMenuItem<String>(
+              value: 'add_next',
+              child: Row(
+                children: [
+                  const Icon(Icons.playlist_add_rounded, size: 20),
+                  const SizedBox(width: 12),
+                  Text(context.tr('home_btn_add_next')),
+                ],
+              ),
+            ),
+            PopupMenuItem<String>(
+              value: 'export',
+              child: Row(
+                children: [
+                  const Icon(Icons.save_alt_rounded, size: 20),
+                  const SizedBox(width: 12),
+                  Text(context.tr('home_btn_export_audio')),
+                ],
+              ),
+            ),
+          ],
         ),
         onTap: () => _handleFileClick(context, item),
       );

@@ -113,6 +113,12 @@ class FluidSynthLoader {
     return DynamicLibrary.open(path);
   }
 
+  /// Opens the FluidSynth dynamic library from a background isolate,
+  /// applying any required platform dependency setup.
+  static DynamicLibrary openLibraryForIsolate(String path) {
+    return _openLibrary(path);
+  }
+
   /// Attempts to load FluidSynth, checking sideloaded path first,
   /// then fallback default / platform system paths.
   static Future<FluidSynthLoadResult> load({String? customPath}) async {
