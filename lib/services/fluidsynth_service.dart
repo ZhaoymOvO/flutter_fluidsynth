@@ -735,7 +735,10 @@ class FluidSynthService extends ChangeNotifier {
       if (div > 0) _division = div;
     } catch (_) {}
 
-    _totalTicks = b.fluidPlayerGetTotalTicks(_player!);
+    final rawTotalTicks = b.fluidPlayerGetTotalTicks(_player!);
+    _totalTicks = _midiInfo != null
+        ? _midiInfo!.effectiveEndTick(rawTotalTicks)
+        : rawTotalTicks;
     _bpm = b.fluidPlayerGetBpm(_player!);
     _currentTick = 0;
 
@@ -1131,14 +1134,18 @@ class FluidSynthService extends ChangeNotifier {
         final b = _bindings!;
         final status = b.fluidPlayerGetStatus(_player!);
         _currentTick = b.fluidPlayerGetCurrentTick(_player!);
-        _totalTicks = b.fluidPlayerGetTotalTicks(_player!);
+        final rawTotalTicks = b.fluidPlayerGetTotalTicks(_player!);
+        _totalTicks = _midiInfo != null
+            ? _midiInfo!.effectiveEndTick(rawTotalTicks)
+            : rawTotalTicks;
         _bpm = b.fluidPlayerGetBpm(_player!);
         try {
           final div = b.fluidPlayerGetDivision(_player!);
           if (div > 0) _division = div;
         } catch (_) {}
 
-        if (status == FluidPlayerStatus.done) {
+        if (status == FluidPlayerStatus.done ||
+            (_totalTicks > 0 && _currentTick >= _totalTicks)) {
           if (_isAutoAdvancing) return;
           _isAutoAdvancing = true;
           _stopProgressTimer();

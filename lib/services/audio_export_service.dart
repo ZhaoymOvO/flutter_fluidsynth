@@ -7,6 +7,7 @@ import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 import '../ffi/fluidsynth_bindings.dart';
 import '../ffi/fluidsynth_loader.dart';
+import 'midi_parser.dart';
 
 /// Supported offline audio export formats backed by FluidSynth + libsndfile.
 enum AudioExportFormat {
@@ -318,11 +319,20 @@ class AudioExportService {
 
       b.fluidFileSetEncodingQuality?.call(renderer, params.encodingQuality);
 
+      final midiInfo = MidiFileInfo.parseBytes(params.midiBytes);
+      final rawTotalTicks = b.fluidPlayerGetTotalTicks(player);
+      final effectiveTotalTicks = midiInfo.effectiveEndTick(rawTotalTicks);
+
       int blockCount = 0;
       double lastReportedProgress = -1.0;
 
       while (!cancelled &&
           b.fluidPlayerGetStatus(player) == FluidPlayerStatus.playing) {
+        final currentTick = b.fluidPlayerGetCurrentTick(player);
+        if (effectiveTotalTicks > 0 && currentTick >= effectiveTotalTicks) {
+          break;
+        }
+
         final res = b.fluidFileRendererProcessBlock!(renderer);
         if (res != 0) {
           params.mainPort.send({
@@ -335,10 +345,12 @@ class AudioExportService {
 
         blockCount++;
         if (blockCount % 64 == 0) {
-          final totalTicks = b.fluidPlayerGetTotalTicks(player);
-          if (totalTicks > 0) {
-            final currentTick = b.fluidPlayerGetCurrentTick(player);
-            final progress = (currentTick / totalTicks).clamp(0.0, 1.0);
+          if (effectiveTotalTicks > 0) {
+            final updatedTick = b.fluidPlayerGetCurrentTick(player);
+            final progress = (updatedTick / effectiveTotalTicks).clamp(
+              0.0,
+              1.0,
+            );
             if ((progress - lastReportedProgress).abs() >= 0.01) {
               lastReportedProgress = progress;
               params.mainPort.send(progress);

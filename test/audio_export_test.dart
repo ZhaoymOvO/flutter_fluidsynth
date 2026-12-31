@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,6 +7,7 @@ import 'package:ffs/ffi/fluidsynth_loader.dart';
 import 'package:ffs/i18n/i18n_service.dart';
 import 'package:ffs/services/audio_export_service.dart';
 import 'package:ffs/services/fluidsynth_service.dart';
+import 'package:ffs/services/midi_parser.dart';
 import 'package:ffs/ui/export_audio_dialog.dart';
 
 void main() {
@@ -59,6 +61,27 @@ void main() {
     expect(AudioExportFormat.flac.fluidFileType, 'flac');
     expect(AudioExportFormat.ogg.extension, 'ogg');
     expect(AudioExportFormat.ogg.fluidFileType, 'oga');
+  });
+
+  test('MidiFileInfo trims trailing End-of-Track silence after lastNoteTick', () {
+    // Format 0, 1 track, division 480 (120 BPM = 960 ticks/sec)
+    // Note On at tick 0, Note Off at tick 960 (1.0s), End of Track at tick 3840 (4.0s)
+    // VLQ for 2880 (0x0B40): (0x16 << 7) | 0x40 => 0x96, 0x40
+    final bytes = Uint8List.fromList([
+      0x4D, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06,
+      0x00, 0x00, 0x00, 0x01, 0x01, 0xE0,
+      0x4D, 0x54, 0x72, 0x6B, 0x00, 0x00, 0x00, 0x10,
+      0x00, 0x90, 0x3C, 0x64, // delta 0, Note On
+      0x87, 0x40, 0x80, 0x3C, 0x00, // delta 960, Note Off
+      0x96, 0x40, 0xFF, 0x2F, 0x00, // delta 2880, End of Track at 3840
+    ]);
+
+    final info = MidiFileInfo.parseBytes(bytes);
+    expect(info.lastNoteTick, 960);
+    // 1.0s + 0.8s tail = 1.8s = 1728 ticks (< 3840)
+    final effective = info.effectiveEndTick(3840);
+    expect(effective, 1728);
+    expect(info.tickToSeconds(effective), closeTo(1.8, 0.01));
   });
 
   testWidgets('ExportAudioDialog renders cleanly on narrow mobile width (320px)', (

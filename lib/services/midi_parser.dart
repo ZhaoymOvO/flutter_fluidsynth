@@ -18,13 +18,25 @@ class MidiFileInfo {
   final List<TempoPoint> tempoPoints;
   final int format;
   final int trackCount;
+  final int lastNoteTick;
 
   const MidiFileInfo({
     required this.division,
     required this.tempoPoints,
     required this.format,
     required this.trackCount,
+    this.lastNoteTick = 0,
   });
+
+  /// Returns an effective end tick that trims excessive trailing silence
+  /// (e.g. empty End-of-Track padding) while preserving a short release tail.
+  int effectiveEndTick(int fluidTotalTicks, {double tailSeconds = 0.8}) {
+    if (lastNoteTick <= 0 || fluidTotalTicks <= 0) {
+      return fluidTotalTicks;
+    }
+    final endWithTail = secondsToTick(tickToSeconds(lastNoteTick) + tailSeconds);
+    return endWithTail < fluidTotalTicks ? endWithTail : fluidTotalTicks;
+  }
 
   /// Converts a tick count to elapsed seconds accurately based on the tempo map
   double tickToSeconds(int tick) {
@@ -136,6 +148,7 @@ class MidiFileInfo {
     if (division <= 0) division = 480;
 
     final List<_RawTempoEvent> rawEvents = [];
+    int lastNoteTick = 0;
     int offset = 8 + headerLen;
     int trackIndex = 0;
 
@@ -226,6 +239,13 @@ class MidiFileInfo {
             if (type == 0xC0 || type == 0xD0) {
               ptr += 1; // Program change, Channel pressure
             } else {
+              if (type == 0x80 ||
+                  type == 0x90 ||
+                  (type == 0xB0 && ptr < trackEnd && bytes[ptr] == 64)) {
+                if (currentTick > lastNoteTick) {
+                  lastNoteTick = currentTick;
+                }
+              }
               ptr += 2; // Note on/off, Poly key pressure, CC, Pitch bend
             }
           }
@@ -277,6 +297,7 @@ class MidiFileInfo {
       tempoPoints: points,
       format: format,
       trackCount: tracks,
+      lastNoteTick: lastNoteTick,
     );
   }
 }
