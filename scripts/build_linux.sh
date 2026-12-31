@@ -111,6 +111,9 @@ EOF
     cp "${ICON_SRC}" "${APPDIR}/.DirIcon"
   fi
 
+  chmod -R a+rX "${APPDIR}"
+  chmod a+rx "${APPDIR}/AppRun"
+
   APPIMAGE_PATH="${OUT_DIR}/SynthBox-${VERSION}-linux-${ARCH}.AppImage"
   rm -f "${APPIMAGE_PATH}"
   echo "[Linux] Building AppImage at ${APPIMAGE_PATH}..."
